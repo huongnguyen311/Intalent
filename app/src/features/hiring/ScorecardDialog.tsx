@@ -38,7 +38,14 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   const candidate = useStore((s) => s.candidates.find((c) => c.id === app?.candidateId));
   const template = useMemo(() => templateFor(interview, job, jds), [interview, job, jds]);
   const jdSkills = useMemo(() => jds.find((j) => j.id === job?.jdId)?.skills ?? [], [jds, job]);
-  const locked = useMemo(() => lockedKeys(template), [template]);
+  // A card saved before templates existed was scored on the four fixed competencies: those stay locked too, so
+  // reopening it cannot shrink the set (e.g. drop "Technical skills") even when this round's template omits them.
+  const locked = useMemo(() => {
+    const keys = lockedKeys(template);
+    const card = interview.scorecards.find((c) => c.by === me());
+    if (card && !card.criteria) criteriaOf(card).filter(isRequired).forEach((c) => keys.add(c.key));
+    return keys;
+  }, [template, interview]);
   // Suggested from the JD, department and round; the interviewer fine-tunes it. A saved card reopens on its own list
   // (plus any locked competency it lacks).
   const initial = () => {
