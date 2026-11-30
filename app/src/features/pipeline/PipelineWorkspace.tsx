@@ -26,9 +26,14 @@ export function PipelineWorkspace({ job, switchable, onSwitch }: Props) {
   const configure = job && canConfigure ? () => setConfigOpen(true) : undefined;
   const scope = useMemo(() => new Set((job ? [job] : switchable ?? []).map((j) => j.id)), [job, switchable]);
   const empty = useMemo(() => !applications.some((a) => scope.has(a.jobId)), [applications, scope]);
+  // "All jobs" also filters by source and minimum AI score; the choices are the sources seen in scope.
+  const sources = useMemo(
+    () => (job ? undefined : [...new Set(applications.filter((a) => scope.has(a.jobId)).map((a) => a.source))].sort((a, b) => a.localeCompare(b))),
+    [job, applications, scope],
+  );
   return (
     <>
-      <PipelineHeader job={job} switchable={switchable} onSwitch={onSwitch} query={query} onQuery={setQuery} view={view} onView={setView} empty={empty} onConfigure={configure} />
+      <PipelineHeader job={job} switchable={switchable} onSwitch={onSwitch} query={query} onQuery={setQuery} view={view} onView={setView} empty={empty} onConfigure={configure} sources={sources} />
       <Board job={job} jobs={switchable} filter={query} view={view} onConfigure={configure} />
       {job && configure && <PipelineConfigDrawer job={job} open={configOpen} onClose={() => setConfigOpen(false)} />}
     </>

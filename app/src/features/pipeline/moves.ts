@@ -16,8 +16,11 @@ export function handleDrop(appId: string, over: Stage | null): DropOutcome {
   const app = useStore.getState().applications.find((a) => a.id === appId);
   if (!app || !over || over === app.stage) return 'none';
   if (app.handoff) return 'locked';
-  const job = useStore.getState().jobs.find((j) => j.id === app.jobId);
-  if (!canMoveTo(currentUser(), app, over, job ? jobStages(job) : undefined)) return 'forbidden';
+  const { jobs, applications } = useStore.getState();
+  const job = jobs.find((j) => j.id === app.jobId);
+  // Same column order the board and the "Move to" menu use (occupied removed columns included).
+  const order = job ? jobStages(job, applications.filter((a) => a.jobId === job.id)) : undefined;
+  if (!canMoveTo(currentUser(), app, over, order)) return 'forbidden';
   return 'needs_note';
 }
 

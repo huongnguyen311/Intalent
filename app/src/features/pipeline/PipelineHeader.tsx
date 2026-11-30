@@ -8,6 +8,8 @@ export type PipelineView = 'kanban' | 'list';
 export type PipelineQuery = { text: string; source: string; stage: Stage | ''; recruiter: string; sinceDays: number; minScore: number };
 export const EMPTY_QUERY: PipelineQuery = { text: '', source: '', stage: '', recruiter: '', sinceDays: 0, minScore: 0 };
 export type PipelineSort = 'board' | 'ai';
+/** "Minimum AI score" choices on the All jobs filter bar (0 = any). */
+export const SCORE_STEPS = [0, 50, 70, 85] as const;
 
 type Props = {
   /** The job on screen; omitted = "All jobs". */
@@ -24,12 +26,14 @@ type Props = {
   empty?: boolean;
   /** Opens Pipeline settings (rounds, SLA, automation); omitted = no button. */
   onConfigure?: () => void;
+  /** Sources offered by the Source filter (All jobs only; omitted = no Source / AI score filters). */
+  sources?: string[];
 };
 
 const FIELD = 'h-9 rounded-full bg-white dark:bg-dark-raised border border-line dark:border-dark-line text-sm text-slate-700 dark:text-white';
 
 /** Bar over the board: search, then the "Job" filter (All jobs by default); on the right the icon view toggle, settings and "Add from Candidate Pool". */
-export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view, onView, empty, onConfigure }: Props) {
+export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view, onView, empty, onConfigure, sources }: Props) {
   // Adding from the Candidate Pool needs pool access (not Hiring Managers).
   const canAdd = useCan()('pool');
   const [addOpen, setAddOpen] = useState(false);
@@ -68,6 +72,8 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
           <select
             aria-label={t('pipeline.filter.job')}
             value={job?.id ?? ''}
+            // A select cannot wrap, so the full (possibly clipped) job title is in the tooltip.
+            title={job?.title ?? t('pipeline.allJobs')}
             onChange={(e) => onSwitch(e.target.value)}
             className={`${FIELD} pl-4 pr-9 font-bold max-w-[260px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10`}
           >
@@ -75,6 +81,30 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
             {switchable.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
           </select>
         </label>
+      )}
+      {!empty && sources && (
+        <>
+          <select
+            aria-label={t('pipeline.filter.source')}
+            value={query.source}
+            onChange={(e) => onQuery({ ...query, source: e.target.value })}
+            className={`${FIELD} pl-4 pr-9 max-w-[200px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 ${query.source ? 'font-bold' : ''}`}
+          >
+            <option value="">{t('pipeline.allSources')}</option>
+            {/* A source picked earlier stays listed even if no application carries it any more. */}
+            {[...new Set([...sources, ...(query.source ? [query.source] : [])])].map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select
+            aria-label={t('pipeline.filter.score')}
+            value={query.minScore}
+            onChange={(e) => onQuery({ ...query, minScore: Number(e.target.value) })}
+            className={`${FIELD} pl-4 pr-9 cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 ${query.minScore ? 'font-bold' : ''}`}
+          >
+            {SCORE_STEPS.map((n) => (
+              <option key={n} value={n}>{n ? t('pipeline.filter.scoreAtLeast', { n }) : t('pipeline.filter.anyScore')}</option>
+            ))}
+          </select>
+        </>
       )}
       <span className="ml-auto" />
       {!empty && (

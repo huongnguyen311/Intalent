@@ -283,6 +283,24 @@ describe('Jobs list: PRD P1 additions', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Add salary range');
   });
 
+  it('approve & publish asks to confirm first; the open date is set only once published', () => {
+    renderAt('/jobs/job-5');
+    expect(screen.getByText(/Not published yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve & publish/ }));
+    let dialog = screen.getByRole('dialog', { name: 'Publish this job?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const pending = useStore.getState().jobs.find((j) => j.id === 'job-5')!;
+    expect(pending.status).toBe('pending_approval');
+    expect(pending.openedAt).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: /Approve & publish/ }));
+    dialog = screen.getByRole('dialog', { name: 'Publish this job?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish now' }));
+    const job = useStore.getState().jobs.find((j) => j.id === 'job-5')!;
+    expect(job.status).toBe('open');
+    expect(job.openedAt).toBeTruthy();
+    expect(screen.getByText(/Opened /)).toBeInTheDocument();
+  });
+
   it('a new job has no template picker: the title is typed freely', () => {
     renderAt('/jobs');
     fireEvent.click(screen.getByRole('button', { name: /New job/ }));

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { interviewTime, nextInterview } from '../../domain/hiring';
+import { jobsForCandidate } from '../../domain/jobsForYou';
 import { UPLOAD_LIMITS, validateFiles } from '../../domain/parseCv';
 import { normalizeRole } from '../../domain/permissions';
 import type { Application, Candidate, SuggestField } from '../../domain/types';
@@ -13,13 +14,36 @@ const INPUT = 'w-full h-11 px-4 rounded-lg bg-background-light ring-1 ring-gray-
 const CV_LIMITS = { ...UPLOAD_LIMITS, extensions: ['pdf', 'docx'] };
 const LEVELS = ['Intern', 'Fresher', 'Junior', 'Middle', 'Senior', 'Lead', 'Manager'];
 
-function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Card({ title, hint, icon, children }: { title: string; hint?: string; icon?: string; children: ReactNode }) {
   return (
-    <section className="bg-white rounded-3xl border border-line p-6 sm:p-8">
-      <h2 className="text-lg font-bold">{title}</h2>
-      {hint && <p className="text-sm text-ink-muted mt-1">{hint}</p>}
-      <div className="mt-5">{children}</div>
+    <section className="bg-white rounded-2xl border border-line p-5 sm:p-6 shadow-sm">
+      <div className="flex items-start gap-3">
+        {icon && (
+          <span aria-hidden="true" className="size-9 shrink-0 rounded-xl bg-orange-50 text-primary flex items-center justify-center">
+            <span className="material-symbols-outlined text-[20px]">{icon}</span>
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 className="text-base font-bold leading-9">{title}</h2>
+          {hint && <p className="text-xs text-ink-muted -mt-1">{hint}</p>}
+        </div>
+      </div>
+      <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+function initials(name: string): string {
+  const p = name.trim().split(/\s+/).filter(Boolean);
+  return ((p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0]?.slice(0, 2)) ?? '?').toUpperCase();
+}
+
+function Stat({ n, label }: { n: number; label: string }) {
+  return (
+    <div className="rounded-xl bg-white/[0.06] ring-1 ring-white/10 px-4 py-3 min-w-[6.5rem]">
+      <p className="text-2xl font-bold leading-none">{n}</p>
+      <p className="text-xs text-white/60 mt-1.5">{label}</p>
+    </div>
   );
 }
 
@@ -54,6 +78,8 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
   const taxonomy = useStore((s) => s.taxonomy);
   const applications = useStore((s) => s.applications);
   const jobs = useStore((s) => s.jobs);
+  const jds = useStore((s) => s.jds);
+  const forYou = useMemo(() => jobsForCandidate(c, { jobs, jds, taxonomy, applications }), [c, jobs, jds, taxonomy, applications]);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const say = (kind: 'ok' | 'err', text: string) => setFlash({ kind, text });
 
@@ -65,9 +91,9 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
     if (r.ok) return say('ok', t('portal.saved'));
     say('err', t(r.reason === 'duplicate' ? 'portal.err.duplicate' : 'portal.err.contact'));
   };
-  const toggleOpen = () => {
-    useStore.getState().selfUpdate(c.id, { openToWork: !c.openToWork }, userId);
-    say('ok', t(c.openToWork ? 'portal.openOff' : 'portal.openOn'));
+  const setOpen = (v: boolean) => {
+    useStore.getState().selfUpdate(c.id, { openToWork: v }, userId);
+    say('ok', t(v ? 'portal.openOn' : 'portal.openOff'));
   };
 
   // CV: a new version, kept alongside the old ones.
@@ -105,29 +131,90 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB');
   const versions = [...(c.cvVersions ?? [])].reverse();
 
+  // Profile strength: a nudge, not a gate.
+  const checks: [boolean, 'portal.complete.cv' | 'portal.complete.phone' | 'portal.complete.linkedin' | 'portal.complete.skills' | 'portal.complete.english'][] = [
+    [versions.length > 0, 'portal.complete.cv'],
+    [!!c.phone, 'portal.complete.phone'],
+    [!!c.linkedin, 'portal.complete.linkedin'],
+    [c.skills.length > 0, 'portal.complete.skills'],
+    [!!c.english, 'portal.complete.english'],
+  ];
+  const pct = Math.round((checks.filter(([ok]) => ok).length / checks.length) * 100);
+  const missing = checks.filter(([ok]) => !ok).map(([, k]) => t(k));
+  const interviews = mine.filter((a) => nextInterview(a)).length;
+  const offers = mine.filter((a) => a.offer && a.offer.status !== 'draft').length;
+
   return (
-    <div className="max-w-3xl mx-auto space-y-6" data-testid="candidate-portal">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('portal.hello', { name: c.name })}</h1>
-          <p className="text-sm text-ink-muted mt-1">{t('portal.subtitle')}</p>
+    <div className="space-y-6" data-testid="candidate-portal">
+      <section className="careers-dark text-white rounded-3xl p-6 sm:p-8 ring-1 ring-white/10 overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+            <span aria-hidden="true" className="careers-gradient size-16 sm:size-20 rounded-2xl shrink-0 flex items-center justify-center text-2xl sm:text-3xl font-bold shadow-lg shadow-orange-950/40">
+              {initials(c.name)}
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight truncate">{t('portal.hello', { name: c.name })}</h1>
+              <p className="text-sm text-white/65 mt-1 max-w-xl">{t('portal.subtitle')}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 shrink-0">
+            <Stat n={mine.length} label={t('portal.stat.apps')} />
+            <Stat n={interviews} label={t('portal.stat.interviews')} />
+            <Stat n={offers} label={t('portal.stat.offers')} />
+          </div>
         </div>
-        <button
-          role="switch"
-          aria-checked={!!c.openToWork}
-          onClick={toggleOpen}
-          className={`h-11 px-5 rounded-full text-sm font-bold flex items-center gap-2 ring-1 ${c.openToWork ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-white text-ink-muted ring-gray-200'}`}
-        >
-          <span className={`size-2.5 rounded-full ${c.openToWork ? 'bg-emerald-500' : 'bg-gray-300'}`}></span>
-          {t('portal.openToWork')}
-        </button>
-      </div>
+        <div className="mt-6 pt-5 border-t border-white/10" data-testid="profile-strength">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-semibold">{t('portal.complete.title')}</span>
+            <span className="font-bold text-amber-300">{pct}%</span>
+          </div>
+          <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t('portal.complete.title')} className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-full rounded-full careers-gradient transition-[width]" style={{ width: `${pct}%` }}></div>
+          </div>
+          <p className="text-xs text-white/60 mt-2">{missing.length ? t('portal.complete.missing', { items: missing.join(', ') }) : t('portal.complete.done')}</p>
+        </div>
+      </section>
 
       {flash && (
         <p role="status" className={`rounded-xl px-4 py-3 text-sm font-medium ${flash.kind === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>{flash.text}</p>
       )}
 
-      <Card title={t('portal.apps.title')}>
+      <div className="grid lg:grid-cols-2 gap-6 items-start">
+      <div className="space-y-6 min-w-0">
+      <section
+        data-testid="open-to-work"
+        className={`rounded-2xl p-5 sm:p-6 shadow-sm ring-2 ${c.openToWork === undefined ? 'bg-orange-50 ring-primary' : 'bg-white ring-transparent border border-line'}`}
+      >
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="size-9 shrink-0 rounded-xl bg-white text-primary flex items-center justify-center ring-1 ring-orange-100">
+            <span className="material-symbols-outlined text-[20px]">travel_explore</span>
+          </span>
+          <div className="min-w-0">
+            <h2 id="otw-q" className="text-base font-bold leading-9">{t('portal.open.question')}</h2>
+            <p className="text-xs text-ink-muted -mt-1">{t('portal.open.hint')}</p>
+          </div>
+        </div>
+        <div role="radiogroup" aria-labelledby="otw-q" className="mt-4 grid grid-cols-2 gap-3">
+          {([true, false] as const).map((v) => {
+            const on = c.openToWork === v;
+            return (
+              <button
+                key={String(v)}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => { if (!on) setOpen(v); }}
+                className={`h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2 ring-1 transition-colors ${on ? (v ? 'bg-emerald-50 text-emerald-700 ring-emerald-400' : 'bg-stone-100 text-stone-700 ring-stone-400') : 'bg-white text-ink-muted ring-gray-200 hover:bg-stone-50'}`}
+              >
+                <span className="material-symbols-outlined text-[18px]">{on ? 'radio_button_checked' : 'radio_button_unchecked'}</span>
+                {t(v ? 'portal.open.yes' : 'portal.open.no')}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <Card title={t('portal.apps.title')} icon="work_history">
         {mine.length === 0 ? (
           <p className="text-sm text-ink-muted">{t('portal.apps.none')} <Link to="/careers" className="font-bold text-primary hover:underline">{t('careers.applied.browse')}</Link></p>
         ) : (
@@ -158,7 +245,30 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
         )}
       </Card>
 
-      <Card title={t('portal.cv.title')} hint={t('portal.instant')}>
+      <Card title={t('portal.jobs.title')} hint={t('portal.jobs.hint')} icon="auto_awesome">
+        {forYou.length === 0 ? (
+          <p className="text-sm text-ink-muted">{t('portal.jobs.none')} <Link to="/careers" className="font-bold text-primary hover:underline">{t('careers.applied.browse')}</Link></p>
+        ) : (
+          <ul className="divide-y divide-line" data-testid="jobs-for-you">
+            {forYou.map(({ job, score }) => (
+              <li key={job.id} className="py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold truncate">{job.title}</p>
+                  <p className="text-xs text-ink-muted truncate">{[job.department, job.location].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">{t('portal.jobs.match', { n: score })}</span>
+                  <Link to={`/careers/${job.id}`} className="text-sm font-bold text-primary hover:underline">{t('portal.jobs.apply')}</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      </div>
+      <div className="space-y-6 min-w-0">
+      <Card title={t('portal.cv.title')} hint={t('portal.instant')} icon="description">
         <label className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-primary text-white font-bold text-sm cursor-pointer">
           <span className="material-symbols-outlined text-[18px]">upload_file</span>{t('portal.cv.upload')}
           <input type="file" accept=".pdf,.docx" className="sr-only" aria-label={t('portal.cv.upload')} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
@@ -177,8 +287,8 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
         )}
       </Card>
 
-      <Card title={t('portal.contact.title')} hint={t('portal.instant')}>
-        <div className="grid sm:grid-cols-2 gap-4">
+      <Card title={t('portal.contact.title')} hint={t('portal.instant')} icon="contact_mail">
+        <div className="grid gap-4">
           <Field id="pt-email" label={t('careers.apply.email')}>
             <input id="pt-email" type="email" className={INPUT} value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
           </Field>
@@ -195,8 +305,11 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
         <button onClick={saveContact} className="mt-5 h-11 px-6 rounded-full bg-primary text-white font-bold text-sm">{t('portal.save')}</button>
       </Card>
 
-      <Card title={t('portal.pro.title')} hint={t('portal.pro.hint')}>
-        <div className="grid sm:grid-cols-2 gap-4">
+      <Card title={t('portal.pro.title')} icon="verified_user">
+        <p className="mb-4 rounded-lg bg-amber-50 text-amber-800 ring-1 ring-amber-200 px-3 py-2 text-xs flex items-start gap-2">
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] mt-px">info</span>{t('portal.pro.hint')}
+        </p>
+        <div className="grid grid-cols-2 gap-4">
           <Field id="pt-seniority" label={t('portal.pro.seniority')}>
             <select id="pt-seniority" className={INPUT} value={proposal.seniority} onChange={(e) => setProposal({ ...proposal, seniority: e.target.value })}>
               <option value=""></option>
@@ -211,7 +324,7 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
             </select>
             {pending('english') && <Pending />}
           </Field>
-          <div className="sm:col-span-2">
+          <div className="col-span-2">
             <Field id="pt-skills" label={t('portal.pro.skills')}>
               <input id="pt-skills" className={INPUT} value={proposal.skills} onChange={(e) => setProposal({ ...proposal, skills: e.target.value })} />
               {pending('skills') && <Pending />}
@@ -220,6 +333,8 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
         </div>
         <button onClick={propose} className="mt-5 h-11 px-6 rounded-full border border-primary text-primary font-bold text-sm hover:bg-primary/5">{t('portal.pro.submit')}</button>
       </Card>
+      </div>
+      </div>
     </div>
   );
 }

@@ -49,10 +49,20 @@ describe('poolQuality', () => {
     expect(q.freshness).toEqual({ fresh: 1, aging: 1, stale: 1 });
   });
 
-  it('parse needs review when a confidence is below 0.6 and not reviewed', () => {
-    const parse = (confidence: number, reviewedAt?: string) => ({ model: 'm', at: '2026-11-01', confidence: { email: confidence }, missing: [], reviewedAt });
-    const q = poolQuality([cand({ parse: parse(0.5) }), cand({ parse: parse(0.5, '2026-11-02') }), cand({ parse: parse(0.6) }), cand()], NOW);
-    expect(q.parseReview).toBe(1);
+  it('parse needs review below 0.7 for key fields and below 0.6 for others, until reviewed', () => {
+    const parse = (confidence: Record<string, number>, reviewedAt?: string) => ({ model: 'm', at: '2026-11-01', confidence, missing: [], reviewedAt });
+    const q = poolQuality(
+      [
+        cand({ parse: parse({ seniority: 0.5 }) }),
+        cand({ parse: parse({ seniority: 0.5 }, '2026-11-02') }),
+        cand({ parse: parse({ seniority: 0.65 }) }),
+        cand({ parse: parse({ email: 0.65 }) }),
+        cand({ parse: parse({ skills: 0.7 }) }),
+        cand(),
+      ],
+      NOW,
+    );
+    expect(q.parseReview).toBe(2);
   });
 
   it('noConsent counts missing, empty or withdrawn consents', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { toast } from '../../components/Toast';
-import { addCriterion, averageOf, COMPETENCY_KEYS, criteriaOf, isRequired, removeCriterion, templateFor } from '../../domain/scorecard';
+import { addCriterion, averageOf, COMPETENCY_KEYS, criteriaOf, isRequired, lockedKeys, removeCriterion, templateFor, withLocked } from '../../domain/scorecard';
 import type { Interview, Recommendation, ScoreCriterionDef } from '../../domain/types';
 import type { TKey } from '../../i18n/en';
 import { useT } from '../../i18n/i18n';
@@ -27,7 +27,8 @@ type Props = { open: boolean; appId: string; interview: Interview; onClose: () =
 /**
  * The current user's scorecard for one round, built for the job: the JD's skills (optional, score what you tested),
  * the job family's core competencies (required), an overall recommendation and a note.
- * Criteria are suggested from the JD, department and round; the interviewer can add or remove them here.
+ * Criteria are suggested from the JD, department and round; the interviewer can add criteria and remove JD skills or
+ * their own additions. The suggested core competencies are locked: they must all be scored before the card is sent.
  */
 export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   const t = useT();
@@ -37,13 +38,17 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   const candidate = useStore((s) => s.candidates.find((c) => c.id === app?.candidateId));
   const template = useMemo(() => templateFor(interview, job, jds), [interview, job, jds]);
   const jdSkills = useMemo(() => jds.find((j) => j.id === job?.jdId)?.skills ?? [], [jds, job]);
-  // Suggested from the JD, department and round; the interviewer fine-tunes it. A saved card reopens on its own list.
+  const locked = useMemo(() => lockedKeys(template), [template]);
+  // Suggested from the JD, department and round; the interviewer fine-tunes it. A saved card reopens on its own list
+  // (plus any locked competency it lacks).
   const initial = () => {
     const card = interview.scorecards.find((c) => c.by === me());
-    return card ? criteriaOf(card) : template.criteria;
+    return card ? withLocked(criteriaOf(card), template) : template.criteria;
   };
   const [criteria, setCriteria] = useState<ScoreCriterionDef[]>(initial);
   const [scores, setScores] = useState<Record<string, number>>({});
+  // Core criteria this interviewer could not assess in this round (needs the reason in the note).
+  const [na, setNa] = useState<string[]>([]);
   const [rec, setRec] = useState<Recommendation | ''>('');
   const [note, setNote] = useState('');
   // Gaps are flagged only once Submit was tried, so an untouched card does not open covered in red.
@@ -53,8 +58,9 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     const card = interview.scorecards.find((c) => c.by === me());
-    setCriteria(card ? criteriaOf(card) : template.criteria);
+    setCriteria(card ? withLocked(criteriaOf(card), template) : template.criteria);
     setScores(card?.scores ?? {});
+    setNa(card?.notAssessed ?? []);
     setRec(card?.recommendation ?? '');
     setNote(card?.note ?? '');
     setTried(false);
@@ -65,9 +71,12 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   const label = (c: ScoreCriterionDef) => c.label ?? t(`scorecard.c.${c.key}` as TKey);
   const desc = (c: ScoreCriterionDef) =>
     c.group === 'skill' ? t('scorecard.d.skill', { skill: c.label ?? '' }) : c.label ? t('scorecard.d.custom') : t(`scorecard.d.${c.key}` as TKey);
-  const gap = (c: ScoreCriterionDef) => isRequired(c) && !(scores[c.key] > 0);
+  const gap = (c: ScoreCriterionDef) => isRequired(c) && !(scores[c.key] > 0) && !na.includes(c.key);
   const gaps = criteria.filter(gap);
-  const complete = gaps.length === 0 && rec !== '';
+  const needsNote = na.length > 0 && !note.trim();
+  // At least one core competency must really be scored, so a card is never all "not assessed".
+  const noneScored = criteria.filter(isRequired).every((c) => !(scores[c.key] > 0));
+  const complete = gaps.length === 0 && rec !== '' && !needsNote && !noneScored;
   const avg = averageOf(scores);
   const coreCount = criteria.filter(isRequired).length;
 
@@ -86,20 +95,21 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
   };
 
   const remove = (key: string) => {
-    const next = removeCriterion(criteria, key);
+    const next = removeCriterion(criteria, key, locked);
     if (next === criteria) return;
     setCriteria(next);
+    setNa(na.filter((k) => k !== key));
     setScores(Object.fromEntries(Object.entries(scores).filter(([k]) => k !== key)));
   };
 
   const save = () => {
     if (!complete || !rec) {
       setTried(true);
-      document.getElementById(gaps.length ? `sc-${gaps[0].key}` : 'sc-rec')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      document.getElementById(gaps.length ? `sc-${gaps[0].key}` : !rec ? 'sc-rec' : 'sc-note')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       return;
     }
     const kept = Object.fromEntries(Object.entries(scores).filter(([k]) => onCard.has(k)));
-    if (useStore.getState().submitScorecard(appId, interview.id, { scores: kept, criteria, recommendation: rec, note }, me())) {
+    if (useStore.getState().submitScorecard(appId, interview.id, { scores: kept, criteria, recommendation: rec, note, notAssessed: na.filter((k) => onCard.has(k) && !(kept[k] > 0)) }, me())) {
       toast(t('scorecard.toast'));
       onClose();
     }
@@ -109,7 +119,8 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
     const v = scores[c.key] ?? 0;
     const name = label(c);
     const flagged = tried && gap(c);
-    const removable = !isRequired(c) || coreCount > 1;
+    const isLockedRow = locked.has(c.key);
+    const removable = !isLockedRow && (!isRequired(c) || coreCount > 1);
     return (
       <li key={c.key} id={`sc-${c.key}`} className="py-3 flex items-start gap-4">
         <div className="min-w-0 flex-1">
@@ -127,7 +138,7 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
                 aria-label={t('pipeline.drawer.rate', { n })}
                 aria-pressed={n === v}
                 title={t(`scorecard.scale.${n}` as TKey)}
-                onClick={() => setScores({ ...scores, [c.key]: n })}
+                onClick={() => { setScores({ ...scores, [c.key]: n }); setNa(na.filter((k) => k !== c.key)); }}
                 className={`size-8 rounded-lg text-sm font-bold tabular-nums transition-colors ${
                   n === v
                     ? `${scoreTone(n)} text-white`
@@ -143,7 +154,21 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
             ))}
           </div>
           <div className="text-2xs text-ink-muted h-4 flex items-center gap-1.5">
-            {v ? t(`scorecard.scale.${v}` as TKey) : flagged ? <span className="font-bold text-red-600 dark:text-red-400">{t('scorecard.required')}</span> : t('scorecard.notScored')}
+            {v ? t(`scorecard.scale.${v}` as TKey) : na.includes(c.key) ? <span className="font-bold text-amber-700 dark:text-amber-300">{t('scorecard.naOn')}</span> : flagged ? <span className="font-bold text-red-600 dark:text-red-400">{t('scorecard.required')}</span> : t('scorecard.notScored')}
+            {isRequired(c) && (
+              <button
+                type="button"
+                aria-pressed={na.includes(c.key)}
+                title={t('scorecard.naHint')}
+                onClick={() => {
+                  setNa(na.includes(c.key) ? na.filter((k) => k !== c.key) : [...na, c.key]);
+                  if (!na.includes(c.key)) setScores(Object.fromEntries(Object.entries(scores).filter(([k]) => k !== c.key)));
+                }}
+                className="font-bold text-primary hover:underline"
+              >
+                {t(na.includes(c.key) ? 'scorecard.naUndo' : 'scorecard.na')}
+              </button>
+            )}
             {v > 0 && !isRequired(c) && (
               <button type="button" onClick={() => setScores(Object.fromEntries(Object.entries(scores).filter(([k]) => k !== c.key)))} className="font-bold text-primary hover:underline">
                 {t('scorecard.clear')}
@@ -151,16 +176,24 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
             )}
           </div>
         </div>
-        <button
-          type="button"
-          aria-label={t('scorecard.remove', { name })}
-          title={t('scorecard.remove', { name })}
-          disabled={!removable}
-          onClick={() => remove(c.key)}
-          className="shrink-0 -mr-1 mt-1 size-6 grid place-items-center rounded-md text-ink-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 disabled:invisible"
-        >
-          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
-        </button>
+        {isLockedRow ? (
+          // Required by the job family and round: no remove, a lock says why.
+          <span title={t('scorecard.locked')} className="shrink-0 -mr-1 mt-1 size-6 grid place-items-center text-ink-muted/70">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">lock</span>
+            <span className="sr-only">{t('scorecard.locked')}</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            aria-label={t('scorecard.remove', { name })}
+            title={t('scorecard.remove', { name })}
+            disabled={!removable}
+            onClick={() => remove(c.key)}
+            className="shrink-0 -mr-1 mt-1 size-6 grid place-items-center rounded-md text-ink-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 disabled:invisible"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        )}
       </li>
     );
   };
@@ -309,6 +342,8 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
           children: (
             <div className="py-2">
               <textarea id="sc-note" aria-label={t('scorecard.note')} rows={3} className={`${FIELD} w-full`} value={note} placeholder={t('scorecard.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
+              {tried && needsNote && <p role="alert" className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">{t('scorecard.naNeedNote')}</p>}
+              {tried && noneScored && <p role="alert" className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">{t('scorecard.naNeedOne')}</p>}
             </div>
           ),
         })}

@@ -57,14 +57,21 @@ export interface DemoActions {
     input: CandidateInput,
     ctx: { source: string; by: string },
   ): { candidate: Candidate; created: boolean };
-  /** `by` stamps updatedBy/updatedAt (omit for system writes such as parse bookkeeping). */
-  updateCandidate(id: string, patch: CandidatePatch, by?: string): UpdateCandidateResult;
+  /**
+   * `by` stamps updatedBy/updatedAt (omit for system writes such as parse bookkeeping). A user edit is audited:
+   * the "do not hire" flag as candidate_dnh_changed, other changed fields as candidate_updated (`audit: false` when the caller logs its own event).
+   */
+  updateCandidate(id: string, patch: CandidatePatch, by?: string, opts?: { audit?: boolean }): UpdateCandidateResult;
   /** PRD AC-12: erases PII (contact, CV, files, emails), withdraws consents, logs an audit event. False if unknown or already done. */
   anonymizeCandidate(id: string, by: string): boolean;
   /** A Recruiter opening contact data outside their own jobs: logged as pii_revealed (which also keeps it visible). */
   revealContact(id: string, by: string): boolean;
   /** Logs a CSV export that included email and phone. */
   logContactExport(count: number, by: string): void;
+  /** Records an uploaded CV the parser could not read (feeds the "Parse error" column of CV by TA). */
+  logParseFailure(fileName: string, by: string): void;
+  /** Logs a JD Matching CSV export (matching_exported). */
+  logMatchingExport(jdId: string | undefined, count: number, by: string): void;
   addToPipeline(
     candidateId: string,
     jobId: string,
@@ -95,7 +102,7 @@ export interface DemoActions {
   setJdStatus(id: string, status: 'Published' | 'Draft'): boolean;
   /** Refuses while a job still points at the JD. */
   deleteJd(id: string): DeleteJdResult;
-  /** Created jobs get `openedAt` = now; `status: 'open'` makes them public on the careers site. */
+  /** `status: 'open'` makes the job public on the careers site and stamps `openedAt` = now; drafts / pending jobs get no open date. */
   createJob(input: JobInput): Job;
   updateJob(id: string, patch: JobPatch): boolean;
   /** Re-opening a draft or closed job restarts its days-open clock. */
@@ -142,21 +149,23 @@ export interface DemoActions {
   transferOwner(candidateId: string, toUserId: string, by: string): TransferResult;
   /** Simulated send: logs the email; null when the candidate has no email or subject/body is blank. */
   sendEmail(
-    input: { candidateId: string; applicationId?: string; templateId?: string; subject: string; body: string },
+    input: { candidateId: string; applicationId?: string; templateId?: string; interviewId?: string; auto?: boolean; subject: string; body: string },
     by: string,
   ): SentEmail | null;
-  /** Needs a round name, a time and at least one interviewer; moves New/Screening cards to Interview. */
-  scheduleInterview(appId: string, input: InterviewInput, by: string): Interview | null;
+  /** Needs a round name, a time and at least one interviewer; moves New/Screening cards to Interview unless `advance` is false. */
+  scheduleInterview(appId: string, input: InterviewInput, by: string, opts?: { advance?: boolean }): Interview | null;
   cancelInterview(appId: string, interviewId: string, by: string): boolean;
   /** One scorecard per interviewer per round (a resubmit replaces it); marks the round done. */
-  submitScorecard(appId: string, interviewId: string, input: Pick<Scorecard, 'scores' | 'recommendation' | 'note' | 'criteria'>, by: string): boolean;
+  submitScorecard(appId: string, interviewId: string, input: Pick<Scorecard, 'scores' | 'recommendation' | 'note' | 'criteria' | 'notAssessed'>, by: string): boolean;
   /** Creates or edits the offer as a draft; moves earlier cards to Offer. Refused once accepted. */
   saveOffer(appId: string, input: OfferInput, by: string): boolean;
   markOfferSent(appId: string, by: string): boolean;
   /** Only a sent offer can be answered; declining needs a reason; accepting moves the card to Hired. */
   respondOffer(appId: string, accepted: boolean, by: string, reason?: string): boolean;
-  /** Hired only; afterwards the application is read-only. */
+  /** Hired with an accepted offer only; afterwards the application is read-only. */
   handOff(appId: string, by: string): boolean;
+  /** Takes a hire back from the hand-off (they backed out, or it was sent by mistake); the reason is required and logged. */
+  revokeHandoff(appId: string, by: string, reason: string): boolean;
   /** Candidate login by email: returns the linked Candidate account, creating it on first sign-in; null when no profile has that email. */
   candidateSignIn(email: string): User | null;
   /** Contact fields and "Open to work" take effect at once (same duplicate rules as HR edits). */

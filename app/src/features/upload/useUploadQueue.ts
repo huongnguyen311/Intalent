@@ -117,6 +117,7 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
         r.status = 'failed';
         r.reason = 'parse';
         runRef.current.failed++;
+        useStore.getState().logParseFailure(r.name, me());
       }
     }
     publish();

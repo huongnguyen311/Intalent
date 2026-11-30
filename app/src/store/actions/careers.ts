@@ -46,7 +46,7 @@ export function careersActions(set: Set, get: Get, env: Env): Pick<DemoActions, 
       const tpl = get().prompts.find((p) => p.id === TEMPLATE.received);
       if (tpl) {
         get().sendEmail({
-          candidateId: candidate.id, applicationId: application.id, templateId: tpl.id,
+          candidateId: candidate.id, applicationId: application.id, templateId: tpl.id, auto: true,
           subject: `${tpl.name} – ${job.title}`, body: fillTemplate(tpl.text, { name: candidate.name, job: job.title }),
         }, CAREERS_ACTOR);
       }

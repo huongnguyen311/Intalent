@@ -1,6 +1,7 @@
 import { canEdit, effectiveStatus, launchStatus, nextCampaignCode } from '../../domain/campaigns';
 import type { Campaign, CampaignStatus } from '../../domain/types';
 import type { DemoActions, Env, Get, Set } from './types';
+import { logAudit } from './audit';
 
 /** The only status moves the detail page offers; Launch (draft -> scheduled/active) has its own action. */
 const MOVES: Partial<Record<CampaignStatus, CampaignStatus[]>> = {
@@ -37,16 +38,31 @@ export function campaignActions(
         createdAt,
       };
       set((s) => ({ campaigns: [campaign, ...s.campaigns] }));
+      logAudit(set, get, createdAt, { type: 'campaign_created', campaignId: campaign.id, detail: `Campaign created: ${campaign.code} ${campaign.name} (${campaign.status})` });
       return campaign;
     },
 
-    updateCampaign: (id, patch) =>
-      touch(id, (c) => (canEdit(c) ? { ...c, ...patch, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) } : null)),
+    updateCampaign(id, patch) {
+      const ok = touch(id, (c) => (canEdit(c) ? { ...c, ...patch, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) } : null));
+      const c = get().campaigns.find((x) => x.id === id);
+      if (ok && c) logAudit(set, get, env.now(), { type: 'campaign_updated', campaignId: id, detail: `Campaign edited: ${c.code} (${Object.keys(patch).join(', ')})` });
+      return ok;
+    },
 
-    launchCampaign: (id) =>
-      touch(id, (c) => (c.status === 'draft' && c.end.slice(0, 10) >= today() ? { ...c, status: launchStatus(c.start, today()) } : null)),
+    launchCampaign(id) {
+      const ok = touch(id, (c) => (c.status === 'draft' && c.end.slice(0, 10) >= today() ? { ...c, status: launchStatus(c.start, today()) } : null));
+      const c = get().campaigns.find((x) => x.id === id);
+      if (ok && c) logAudit(set, get, env.now(), { type: 'campaign_status_changed', campaignId: id, detail: `${c.code}: draft → ${c.status}` });
+      return ok;
+    },
 
     // A scheduled campaign past its start is running, so it moves like an active one.
-    setCampaignStatus: (id, status) => touch(id, (c) => (MOVES[effectiveStatus(c, today())]?.includes(status) ? { ...c, status } : null)),
+    setCampaignStatus(id, status) {
+      const before = get().campaigns.find((x) => x.id === id);
+      const from = before ? effectiveStatus(before, today()) : undefined;
+      const ok = touch(id, (c) => (MOVES[effectiveStatus(c, today())]?.includes(status) ? { ...c, status } : null));
+      if (ok && before) logAudit(set, get, env.now(), { type: 'campaign_status_changed', campaignId: id, detail: `${before.code}: ${from} → ${status}` });
+      return ok;
+    },
   };
 }

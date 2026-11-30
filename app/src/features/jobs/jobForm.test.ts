@@ -1,9 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeed } from '../../data/seed';
 import { normalizeRole } from '../../domain/permissions';
-import { firstErrorStep, isRecruiterRole, recruiterOptions, validateJobForm } from './jobForm';
+import type { Jd } from '../../domain/types';
+import { daysOpen, firstErrorStep, isRecruiterRole, jobFieldsFromJd, recruiterOptions, validateJobForm } from './jobForm';
 
 const valid = { jd: 'jd-1', title: 'Dev', recruiters: ['u-1'] };
+
+describe('jobFieldsFromJd', () => {
+  const jd = { id: 'jd-x', title: 'Senior Growth Marketer', domains: ['E-commerce'], seniority: 'Senior', location: 'Da Nang', workingModel: 'Hybrid', education: 'bachelor' } as Jd;
+
+  it('maps location, workplace, level and education; department follows an earlier job on the same JD', () => {
+    expect(jobFieldsFromJd(jd, [{ jdId: 'jd-x', department: 'Growth' }])).toEqual({
+      department: 'Growth', location: 'Da Nang', workplace: 'hybrid', level: 'Senior', education: 'bachelor',
+    });
+  });
+
+  it('guesses the department from the title when no job uses the JD yet', () => {
+    expect(jobFieldsFromJd(jd, []).department).toBe('Marketing');
+    expect(jobFieldsFromJd({ ...jd, title: 'Java Developer', seniority: undefined }, []).department).toBe('Engineering');
+    expect(jobFieldsFromJd({ ...jd, title: 'Office Assistant', domains: [] }, []).department).toBe('');
+  });
+
+  it("prefers the JD's own department over earlier jobs and the guess", () => {
+    expect(jobFieldsFromJd({ ...jd, department: 'Growth Team' }, [{ jdId: 'jd-x', department: 'Growth' }]).department).toBe('Growth Team');
+  });
+
+  it('never carries pay', () => {
+    expect(Object.keys(jobFieldsFromJd(jd, []))).not.toContain('salaryMin');
+  });
+});
+
+describe('daysOpen', () => {
+  it('is 0 for a job with no open date yet', () => {
+    expect(daysOpen({ openedAt: undefined } as never)).toBe(0);
+  });
+});
 
 describe('validateJobForm', () => {
   it('requires a JD and a non-blank title', () => {

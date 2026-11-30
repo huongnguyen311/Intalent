@@ -259,6 +259,12 @@ function SecretField({ label, value, editing, onChange, onCommit, locked = false
           <span title={t('access.pii')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 material-symbols-outlined text-[20px]">lock</span>
         ))}
       </div>
+      {locked && onUnlock && (
+        <p data-testid="reveal-logged" title={t('candidates.pii.loggedHint')} className="flex items-center justify-end gap-1 text-2xs font-medium text-ink-muted">
+          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">history</span>
+          {t('candidates.pii.logged')}
+        </p>
+      )}
       {error && <FieldError id={`${label}-err`}>{error}</FieldError>}
     </div>
   );

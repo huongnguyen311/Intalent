@@ -384,7 +384,10 @@ function Welcome({ onAsk }: { onAsk: (q: string) => void }) {
 
 export function AssistantPage() {
   const t = useT();
-  const chats = useStore((s) => s.chats);
+  const allChats = useStore((s) => s.chats);
+  const userId = useMe().id;
+  // Each person sees only their own conversations (demo history without an owner is shared).
+  const chats = useMemo(() => allChats.filter((m) => !m.by || m.by === userId), [allChats, userId]);
   const [active, setActive] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);

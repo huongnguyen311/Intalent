@@ -33,7 +33,7 @@ export function emailVars(
 export const emailSubject = (templateName: string, job?: Job) => (job ? `${templateName} – ${job.title}` : templateName);
 
 /**
- * Sends a template straight away (no composer), e.g. "notify candidate" on a stage move.
+ * Sends a template straight away (no composer), e.g. "notify candidate" on a stage move. Logged as sent automatically.
  * Returns false when the template is missing or the candidate has no email.
  */
 export function sendTemplate(templateId: string, appId: string, by: string, lang: Lang, interview?: Interview): boolean {
@@ -44,5 +44,8 @@ export function sendTemplate(templateId: string, appId: string, by: string, lang
   const tpl = s.prompts.find((p) => p.id === templateId);
   if (!app || !candidate || !tpl) return false;
   const body = fillTemplate(tpl.text, emailVars(candidate, lang, app, job, interview));
-  return !!s.sendEmail({ candidateId: candidate.id, applicationId: app.id, templateId, subject: emailSubject(tpl.name, job), body }, by);
+  return !!s.sendEmail({
+    candidateId: candidate.id, applicationId: app.id, templateId, ...(interview ? { interviewId: interview.id } : {}), auto: true,
+    subject: emailSubject(tpl.name, job), body,
+  }, by);
 }

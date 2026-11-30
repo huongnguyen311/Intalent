@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { toast } from '../../components/Toast';
 import { localStamp, localTimeZone, TEMPLATE, zoneLabel } from '../../domain/hiring';
+import { jobStageLabel } from '../../domain/pipelineConfig';
+import { FORWARD_STAGES } from '../../domain/stages';
 import type { Application, InterviewMode } from '../../domain/types';
 import { assignableUsers } from '../../domain/users';
 import { useLang, useT } from '../../i18n/i18n';
@@ -25,7 +27,14 @@ function defaultSlot(): { date: string; time: string } {
 
 type Props = { open: boolean; app: Application; candidateName: string; hasEmail: boolean; onClose: () => void };
 
-/** Schedule one interview round; optionally emails the invitation (simulated). */
+/** Whether scheduling would move the card forward: it still sits before the interview stage. */
+export const beforeInterview = (stage: Application['stage']): boolean =>
+  FORWARD_STAGES.includes(stage) && FORWARD_STAGES.indexOf(stage) < FORWARD_STAGES.indexOf('interview');
+
+/**
+ * Schedule one interview round; optionally emails the invitation (simulated). A card still before the interview
+ * stage moves there too, shown as a checkbox (on by default) so the move is never silent.
+ */
 export function InterviewDialog({ open, app, candidateName, hasEmail, onClose }: Props) {
   const t = useT();
   const [lang] = useLang();
@@ -39,6 +48,8 @@ export function InterviewDialog({ open, app, candidateName, hasEmail, onClose }:
   const [place, setPlace] = useState('');
   const [panel, setPanel] = useState<string[]>([]);
   const [notify, setNotify] = useState(true);
+  const [advance, setAdvance] = useState(true);
+  const canAdvance = beforeInterview(app.stage);
   const [error, setError] = useState('');
   // PRD 3.6: times carry a zone; it starts from the company time zone once one is set in Company settings.
   const companyZone = useStore((s) => s.company?.timezone);
@@ -57,6 +68,7 @@ export function InterviewDialog({ open, app, candidateName, hasEmail, onClose }:
     // The job's default panel: hiring manager first, then its interviewers.
     setPanel(job ? [...new Set([job.hiringManager, ...(job.interviewers ?? [])])] : [me()]);
     setNotify(hasEmail);
+    setAdvance(true);
     setError('');
     setZone(companyZone ?? localTimeZone());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,6 +83,7 @@ export function InterviewDialog({ open, app, candidateName, hasEmail, onClose }:
       app.id,
       { round, at: `${date}T${time}`, durationMin: duration, mode, place, interviewers: panel, ...(zone ? { timeZone: zone } : {}) },
       me(),
+      { advance: canAdvance && advance },
     );
     if (!iv) return setError(t('interview.err.required'));
     const mailed = notify && sendTemplate(TEMPLATE.interview, app.id, me(), lang, iv);
@@ -137,6 +150,12 @@ export function InterviewDialog({ open, app, candidateName, hasEmail, onClose }:
             ))}
           </div>
         </fieldset>
+        {canAdvance && (
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={advance} onChange={(e) => setAdvance(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
+            {t('interview.advance', { stage: jobStageLabel(job, 'interview', lang) })}
+          </label>
+        )}
         <label className="flex items-center gap-2 text-sm cursor-pointer">
           <input type="checkbox" checked={notify} disabled={!hasEmail} onChange={(e) => setNotify(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
           {t(hasEmail ? 'interview.notify' : 'interview.notifyNoEmail')}

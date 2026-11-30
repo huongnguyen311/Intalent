@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeApplicationsByCandidate, filterCandidates, poolStateFromParams, poolStateToParams, type PoolState } from './filters';
+import { activeApplicationsByCandidate, bestAiScores, filterCandidates, levelledTitle, poolStateFromParams, poolStateToParams, type PoolState } from './filters';
 import type { Application, Candidate } from './types';
 
 const make = (o: Partial<Candidate> & { id: string; name: string }): Candidate => ({
@@ -72,6 +72,15 @@ describe('filterCandidates', () => {
     expect(ids(filterCandidates(ALL, {}, 'seniority'))).toEqual(['a', 'c', 'b']);
   });
 
+  it('sorts by best AI score (latest run per application), unscored last by newest', () => {
+    const ev = (score: number, noCriteria = false) => ({ id: 'e', score, breakdown: [], strengths: [], gaps: [], questions: [], model: 'intalent-match-v1' as const, at: '2026-11-01', noCriteria });
+    const app = (candidateId: string, evals: ReturnType<typeof ev>[]) => ({ id: `x-${candidateId}-${evals.length}`, candidateId, jobId: 'j', stage: 'new', addedAt: '2026-11-01', aiEvaluations: evals } as unknown as Application);
+    const scores = bestAiScores([app('b', [ev(90), ev(60)]), app('b', [ev(70)]), app('a', [ev(99, true)]), app('c', [ev(65)])]);
+    expect(scores.get('b')).toBe(70);
+    expect(scores.has('a')).toBe(false);
+    expect(ids(filterCandidates(ALL, {}, 'aiScore', new Date(), new Set(), scores))).toEqual(['b', 'c', 'a']);
+  });
+
   it('gap keeps only candidates with that CV-quality gap', () => {
     const noEmail = make({ id: 'd', name: 'Dung', createdAt: '2026-11-20T00:00:00.000Z' });
     expect(ids(filterCandidates([...ALL, noEmail], { gap: 'email' }, 'name', new Date('2026-11-25')))).toEqual(['d']);
@@ -113,5 +122,16 @@ describe('pool URL state', () => {
   it('defaults and ignores bad values', () => {
     expect(poolStateFromParams(new URLSearchParams('sort=bogus&page=-2&gap=foo&since=3m&open=x'))).toEqual({ q: {}, sort: 'newest', page: 1 });
     expect(poolStateToParams({ q: {}, sort: 'newest', page: 1 }).toString()).toBe('');
+  });
+});
+
+describe('levelledTitle', () => {
+  it('prefixes the level only when the title does not already name it', () => {
+    expect(levelledTitle('Senior', 'Frontend Engineer')).toBe('Senior Frontend Engineer');
+    expect(levelledTitle('Senior', 'Senior Frontend Engineer')).toBe('Senior Frontend Engineer');
+    expect(levelledTitle('senior', 'Senior Frontend Engineer')).toBe('Senior Frontend Engineer');
+    expect(levelledTitle('Middle', 'Mid Backend Developer')).toBe('Mid Backend Developer');
+    expect(levelledTitle('Lead', 'Leader of QA')).toBe('Lead Leader of QA');
+    expect(levelledTitle('', 'QA Engineer')).toBe('QA Engineer');
   });
 });

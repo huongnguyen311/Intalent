@@ -1,5 +1,6 @@
 import { FORWARD_STAGES, isCustomStage, isEnded, STAGES } from './stages';
 import { localStamp, salaryRange } from './hiring';
+import { jobStartedAt } from './jobOpenDate';
 import type { Application, Candidate, DemoState, Stage } from './types';
 
 export type Period = 'day' | 'week' | '3m' | '6m' | 'all';
@@ -224,7 +225,7 @@ function recruitment(state: DemoState, cutoff = -Infinity, now = Date.now(), unt
       })),
     openJobsList: state.jobs
       .filter((j) => j.status === 'open')
-      .sort((x, y) => Date.parse(y.openedAt) - Date.parse(x.openedAt))
+      .sort((x, y) => Date.parse(jobStartedAt(y)) - Date.parse(jobStartedAt(x)))
       .map((j) => {
         const apps = state.applications.filter((a) => a.jobId === j.id);
         return {
@@ -237,7 +238,7 @@ function recruitment(state: DemoState, cutoff = -Infinity, now = Date.now(), unt
           salary: salaryRange(j),
           applicants: apps.length,
           newThisWeek: apps.filter((a) => Date.parse(a.addedAt) >= now - 7 * DAY_MS).length,
-          openedAt: j.openedAt,
+          openedAt: jobStartedAt(j),
         };
       }),
   };

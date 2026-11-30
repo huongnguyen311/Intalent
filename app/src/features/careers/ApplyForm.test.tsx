@@ -13,6 +13,15 @@ const renderAt = (url: string) =>
     </MemoryRouter>,
   );
 
+/** Candidate sign-in: email or phone, "Send code", then the 6-digit code the demo shows on the page. */
+const signInWithCode = (id: string) => {
+  fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: id } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+  const code = /\d{6}/.exec(screen.getByTestId('otp-demo').textContent ?? '')![0];
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: code } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+};
+
 let jobId: string;
 let closedId: string;
 let campaignId: string;
@@ -90,6 +99,17 @@ describe('Careers site', () => {
     ]);
   });
 
+  it('marks optional questions as optional and lets them stay blank', () => {
+    renderAt('/careers/job-1/apply');
+    expect(screen.getByLabelText('What is your notice period? (optional)')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Can you work onsite 3 days a week? (optional)' })).toBeInTheDocument();
+    fill('Le Thi R', 'le.r@example.com');
+    consent();
+    submit();
+    expect(screen.queryByText('Please answer this question')).toBeNull();
+    expect(screen.getByTestId('careers-applied')).toBeInTheDocument();
+  });
+
   it('shows the job post sections from the JD and the job', () => {
     clearJobCopy('job-1');
     const { jobs, jds } = useStore.getState();
@@ -153,7 +173,7 @@ describe('Careers site', () => {
 
   it('shows the salary range only when the job allows it', () => {
     renderAt('/careers/job-1');
-    expect(screen.getByText('40.000.000 ₫ – 60.000.000 ₫')).toBeInTheDocument();
+    expect(screen.getByText('40.000.000 VND – 60.000.000 VND')).toBeInTheDocument();
   });
 
   it('requires a CV before applying', () => {
@@ -207,8 +227,7 @@ describe('Careers site', () => {
   it('the old status link leads to candidate sign-in, which shows the application with a friendly stage word', () => {
     useStore.getState().applyFromCareers({ name: 'Pham Thi Test', email: 'pham.test@example.com' }, jobId);
     renderAt('/careers/status');
-    fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: 'pham.test@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    signInWithCode('pham.test@example.com');
     expect(within(screen.getByTestId('candidate-portal')).getByText('Received')).toBeInTheDocument();
     signInAs(undefined);
   });
@@ -292,8 +311,7 @@ describe('Careers site', () => {
     if (!r.ok) throw new Error('expected ok');
     s.addToPipeline(r.application.candidateId, other.id, { via: 'manual', source: 'Manual', by: 'u-admin' });
     renderAt('/careers/login');
-    fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: 'pham.test@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    signInWithCode('pham.test@example.com');
     const portal = screen.getByTestId('candidate-portal');
     expect(within(portal).queryByText(other.title)).toBeNull();
     signInAs(undefined);

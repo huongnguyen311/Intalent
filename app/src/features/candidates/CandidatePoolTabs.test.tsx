@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeed } from '../../data/seed';
@@ -25,17 +25,43 @@ beforeEach(() => {
   useStore.getState().addNote({ name: 'Lan Pham', contact: 'lan@example.com', text: 'Met at a meetup' }, 'u-admin');
 });
 
-describe('Candidate pool without a Notes tab', () => {
-  it('old notes links land on the pool', () => {
+describe('Contact notes and the Add candidate menu', () => {
+  it('/notes shows the Contact notes page in the app', () => {
     renderAt('/notes');
-    expect(screen.getByTestId('loc')).toHaveTextContent(/^\/candidates$/);
-    expect(screen.queryByText('Lan Pham')).toBeNull();
+    expect(screen.getByTestId('loc')).toHaveTextContent(/^\/notes$/);
+    expect(screen.getByText('Lan Pham')).toBeInTheDocument();
+    expect(screen.getAllByText('Contact notes').length).toBeGreaterThan(0);
   });
 
-  it('the pool shows no Profiles / Notes switch', () => {
+  it('Add candidate offers Upload CV, Enter manually and Contact note', () => {
     renderAt('/candidates');
-    expect(screen.queryByRole('button', { name: 'Profiles' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Notes' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Add Candidate/ }));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: /Upload CV/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Enter manually/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Contact note/ })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Upload CV/ }));
+    expect(screen.getByTestId('loc')).toHaveTextContent(/^\/upload$/);
+  });
+
+  it('Enter manually opens the pool form without a CV', () => {
+    renderAt('/candidates');
+    fireEvent.click(screen.getByRole('button', { name: /Add Candidate/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Enter manually/ }));
+    expect(screen.getByLabelText('Full name')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add candidate' })).toBeInTheDocument();
+  });
+
+  it('Contact note opens the note form and saves a note without adding to the pool', () => {
+    const before = useStore.getState().candidates.length;
+    renderAt('/candidates');
+    fireEvent.click(screen.getByRole('button', { name: /Add Candidate/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Contact note/ }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Minh Do' } });
+    fireEvent.change(screen.getByLabelText('Contact (email or phone)'), { target: { value: 'minh@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(useStore.getState().notes.some((n) => n.name === 'Minh Do')).toBe(true);
+    expect(useStore.getState().candidates).toHaveLength(before);
   });
 
   it('fixture mode keeps the notes page at /notes', () => {

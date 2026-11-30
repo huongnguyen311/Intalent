@@ -13,6 +13,7 @@ const state: Pick<DemoState, 'users' | 'activities'> = {
     act('candidate_created', 'a', '2026-11-02T00:00:00Z'),
     act('candidate_created', 'b', '2026-11-03T00:00:00Z'),
     act('candidate_merged', 'b', '2026-11-04T00:00:00Z'),
+    act('cv_parse_failed', 'a', '2026-11-03T00:00:00Z'),
     act('candidate_created', 'ghost', '2026-11-04T00:00:00Z'),
     act('owner_transferred', 'u-admin', '2026-11-05T00:00:00Z', { from: 'a', to: 'b' }),
   ],
@@ -26,7 +27,7 @@ describe('taContribution', () => {
       expect(totals[k]).toBe(rows.reduce((s, r) => s + r[k], 0));
     }
     const ann = rows.find((r) => r.ta === 'Ann')!;
-    expect(ann).toMatchObject({ newCv: 2, transferOut: 1, total: 1 });
+    expect(ann).toMatchObject({ newCv: 2, parseError: 1, transferOut: 1, total: 1 });
     const bao = rows.find((r) => r.ta === 'Bao')!;
     expect(bao).toMatchObject({ newCv: 1, duplicate: 1, transferIn: 1, total: 3 });
     expect(rows.find((r) => r.ta === UNATTRIBUTED)).toMatchObject({ newCv: 1 });

@@ -33,3 +33,20 @@ export function stageMetrics(jobApps: Application[], job: Job, stage: Stage, now
     share: jobApps.length === 0 ? 0 : Math.round((100 * inStage.length) / jobApps.length),
   };
 }
+
+export type ColumnSla = { slaMin?: number; slaMax?: number; overdue: number };
+
+/**
+ * Board column header numbers across one or many jobs ("All jobs"): the stage's SLA (a range when the jobs
+ * disagree) and how many of `apps` sit in the stage past their own job's SLA, the same rule as the card's red
+ * day pill. Pass every application in scope, unfiltered, so a search never changes the numbers.
+ */
+export function columnSla(apps: Application[], jobs: Job[], stage: Stage, now: number = Date.now()): ColumnSla {
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const slas = isEnded(stage) ? [] : jobs.map((j) => j.stageSla[stage]).filter((n): n is number => n !== undefined);
+  const overdue = apps.filter((a) => {
+    const job = byId.get(a.jobId);
+    return a.stage === stage && !!job && isOverSla(a, job, now);
+  }).length;
+  return slas.length ? { slaMin: Math.min(...slas), slaMax: Math.max(...slas), overdue } : { overdue };
+}

@@ -10,8 +10,8 @@ const cvName = (name: string, ext = 'pdf') => `${name.replace(/\s+/g, '_')}_CV.$
 
 /**
  * Rows already in the queue when the page opens, so every state is visible without uploading: CVs added to the
- * pool, one merged, one possible duplicate waiting for HR (Merge / Skip work), one skipped and each failure
- * reason. They point at existing candidates and write nothing to the store until HR acts on the duplicate.
+ * pool, one merged, one possible duplicate waiting for HR (Merge / Skip work), one skipped and the per-file
+ * failure reasons (type, size, parse). Both upload modes open on this same list. They point at existing candidates and write nothing to the store until HR acts on the duplicate.
  */
 export function showcaseRows(limits: UploadLimits, candidates: Candidate[]): QueueRow[] {
   if (candidates.length < 6) return [];
@@ -35,10 +35,8 @@ export function showcaseRows(limits: UploadLimits, candidates: Candidate[]): Que
     { name: 'Portfolio_thiet_ke.png', size: 2 * MB, status: 'failed', progress: 0, reason: 'type' },
     { name: 'Nguyen_Hoai_Nam_CV_scan.pdf', size: Math.round(8.4 * MB), status: 'failed', progress: 0, reason: 'size' },
     { name: 'Scan_CV_hong.pdf', size: 96 * KB, status: 'failed', progress: 0, reason: 'parse' },
-    // Only a small batch limit can be hit in practice (10 in Standard, not 1000 in Ultra).
-    ...(limits.maxFiles <= 50
-      ? [{ name: 'Quach_Tieu_Phung_CV.pdf', size: size(9), status: 'failed' as const, progress: 0, reason: 'batch' as const }]
-      : []),
+    // No batch-limit sample: Ultra's 1000-file limit can't be hit by a demo row, and Standard and Bulk must open on
+    // the same queue (same files, same counts). Dropping more than 10 files on Standard still shows that error.
   ];
   return rows.map((r, i) => ({ ...r, id: i + 1 }));
 }

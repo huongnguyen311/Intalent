@@ -1,4 +1,5 @@
 import type { Candidate } from './types';
+import { hasLowConfidence } from './parseConfidence';
 
 /** A CV-quality problem a recruiter can filter the pool by (`/candidates?gap=…`). */
 export type Gap = 'email' | 'phone' | 'seniority' | 'english' | 'skills' | 'stale' | 'parse' | 'consent';
@@ -6,8 +7,6 @@ export const GAPS: Gap[] = ['email', 'phone', 'seniority', 'english', 'skills', 
 type FieldGap = 'email' | 'phone' | 'seniority' | 'english' | 'skills';
 const FIELD_GAPS: FieldGap[] = ['email', 'phone', 'seniority', 'english', 'skills'];
 
-/** An AI-parsed field below this confidence needs HR review. */
-export const LOW_CONFIDENCE = 0.6;
 /** CVs older than this are "aging"; older than STALE_MONTHS are "stale". */
 export const AGING_MONTHS = 6;
 export const STALE_MONTHS = 12;
@@ -44,7 +43,7 @@ export function matchesGap(c: Candidate, gap: Gap, now: Date): boolean {
     case 'stale':
       return Date.parse(lastCvAt(c)) < monthsBefore(now, STALE_MONTHS);
     case 'parse':
-      return !!c.parse && !c.parse.reviewedAt && Object.values(c.parse.confidence).some((v) => v !== undefined && v < LOW_CONFIDENCE);
+      return !!c.parse && !c.parse.reviewedAt && hasLowConfidence(c.parse);
     case 'consent':
       return !(c.consents ?? []).some((x) => !x.withdrawnAt);
     default:

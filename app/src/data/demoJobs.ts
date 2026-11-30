@@ -1,4 +1,6 @@
 import { evaluateApplication, requirementsForJob } from '../domain/aiEvaluation';
+import { creditedCampaign } from '../domain/campaigns';
+import { isPublished, jobStartedAt } from '../domain/jobOpenDate';
 import { jobPostFromJd } from '../domain/jobPost';
 import type { Activity, Application, DemoState, Job, Stage } from '../domain/types';
 
@@ -33,7 +35,7 @@ const PLANS: Plan[] = [
   {
     job: { id: 'job-10', jdId: 'jd-2026-003', title: 'Engineering Manager', status: 'on_hold', department: 'Engineering', location: 'Ho Chi Minh City', level: 'Manager',
       workplace: 'hybrid', headcount: 1, hiringPriority: 'high', urgencyReason: 'Paused until the Q1 budget is signed off.',
-      salaryMin: 4000, salaryMax: 6000, currency: 'USD', showSalary: false, hiringManager: 'u-nam', collaborators: ['u-huy'],
+      salaryMin: 100 * MIL, salaryMax: 150 * MIL, currency: 'VND', showSalary: false, hiringManager: 'u-nam', collaborators: ['u-huy'],
       openedDaysAgo: 55, dueInDays: 30, updatedDaysAgo: 6 },
     apps: { stages: ['screening', 'interview', 'rejected'], pick: 'any' },
   },
@@ -57,7 +59,7 @@ const PLANS: Plan[] = [
   {
     job: { id: 'job-14', jdId: 'jd-2026-001', title: 'Senior Mobile Engineer (Flutter)', status: 'open', department: 'Engineering', location: 'Remote', level: 'Senior',
       workplace: 'remote', headcount: 1, hiringPriority: 'urgent', urgencyReason: 'Replacing the mobile lead who leaves next month.',
-      salaryMin: 2500, salaryMax: 3500, currency: 'USD', showSalary: true, hiringManager: 'u-nam', collaborators: ['u-linh'],
+      salaryMin: 60 * MIL, salaryMax: 85 * MIL, currency: 'VND', showSalary: true, hiringManager: 'u-nam', collaborators: ['u-linh'],
       campaignId: 'camp-2', minYears: 5, openedDaysAgo: 18, dueInDays: 10 },
     apps: { stages: ['new', 'ai_screening', 'screening', 'rejected'], pick: 'worst' },
   },
@@ -98,6 +100,8 @@ const STAFF = ['u-huy', 'u-linh', 'u-tien', 'u-chau'];
 const EXTRA_APPS: Record<string, NonNullable<Plan['apps']>> = {
   'job-7': { stages: ['new', 'new', 'ai_screening', 'screening', 'interview', 'rejected'], pick: 'best' },
   'job-17': { stages: ['new', 'new', 'ai_screening'], pick: 'any' },
+  // A hire on an open job with an accepted offer, not handed off yet, so the hand-off can be tried (the other open-job hire is done).
+  'job-9': { stages: ['hired'], pick: 'best' },
 };
 
 /** `records` adds the interview / offer records the seed gives every application at those stages. */
@@ -108,15 +112,18 @@ export function withDemoJobs(s: DemoState, now: number, records: (apps: Applicat
   const activities: Activity[] = [];
   const used = new Set<string>();
   let n = 0;
+  /** When each planned job was created; drafts and pending jobs have no open date, but their cards still need a timeline. */
+  const startedAt = new Map<string, string>();
 
   for (const { job: { openedDaysAgo, dueInDays, updatedDaysAgo, ...j } } of PLANS) {
     const jd = s.jds.find((x) => x.id === j.jdId)!;
+    startedAt.set(j.id, daysAgo(openedDaysAgo));
     const job: Job = {
       ...jobPostFromJd(jd),
       ...j,
       employment: 'Full-time',
       stageSla: SLA,
-      openedAt: daysAgo(openedDaysAgo),
+      ...(isPublished(j.status) ? { openedAt: daysAgo(openedDaysAgo) } : {}),
       ...(dueInDays !== undefined ? { targetHiringDate: daysAgo(-dueInDays).slice(0, 10) } : {}),
       ...(updatedDaysAgo !== undefined ? { updatedAt: daysAgo(updatedDaysAgo) } : {}),
       ...(j.approval ? { approval: { ...j.approval, requestedAt: daysAgo(openedDaysAgo), ...(j.approval.decidedBy ? { decidedAt: daysAgo(1) } : {}) } } : {}),
@@ -130,7 +137,7 @@ export function withDemoJobs(s: DemoState, now: number, records: (apps: Applicat
     ...Object.entries(EXTRA_APPS).map(([id, plan]) => [[...s.jobs, ...jobs].find((j) => j.id === id)!, plan] as const),
   ];
   for (const [job, plan] of planned) {
-    const openedDaysAgo = Math.max(0, Math.floor((now - Date.parse(job.openedAt)) / 86_400_000));
+    const openedDaysAgo = Math.max(0, Math.floor((now - Date.parse(startedAt.get(job.id) ?? jobStartedAt(job))) / 86_400_000));
 
     // Score every candidate against the JD so the "best"/"worst" picks really are high or low matches.
     const req = requirementsForJob(job, s.jds, s.taxonomy);
@@ -152,14 +159,17 @@ export function withDemoJobs(s: DemoState, now: number, records: (apps: Applicat
       const history = stage === 'new'
         ? [{ stage, at: daysAgo(added), by }]
         : [{ stage: 'new' as Stage, at: daysAgo(added), by }, { stage, at: daysAgo(entered), by }];
+      // Careers applicants are credited to the job's campaign while it runs (as applyFromCareers does), so campaign KPIs count them.
+      const camp = creditedCampaign(job, s.campaigns, daysAgo(added).slice(0, 10));
       apps.push({
-        id, candidateId: c.id, jobId: job.id, stage, source: 'Careers page', via: 'careers',
+        id, candidateId: c.id, jobId: job.id, stage,
+        ...(camp ? { source: camp.name, via: 'campaign' as const, campaignId: camp.id } : { source: 'Careers page', via: 'careers' as const }),
         addedBy: by, addedAt: history[0].at, stageEnteredAt: history[history.length - 1].at, history,
         ratings: [], comments: [],
         ...(stage === 'rejected' ? { rejectedReason: 'Not a fit for this role', rejectedCode: 'skills' as const } : {}),
         aiEvaluations: [evaluateApplication(c, req, daysAgo(entered), `ai-${id}`)],
       });
-      activities.push({ type: 'added_to_pipeline', candidateId: c.id, applicationId: id, jobId: job.id, by, at: history[0].at, detail: `Added to ${job.title}` });
+      activities.push({ type: 'added_to_pipeline', candidateId: c.id, applicationId: id, jobId: job.id, by, at: history[0].at, detail: `Added to ${job.title}${camp ? ` via ${camp.name}` : ''}` });
     });
   }
 

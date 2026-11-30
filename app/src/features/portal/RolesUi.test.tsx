@@ -13,6 +13,15 @@ const renderAt = (url: string) =>
     </MemoryRouter>,
   );
 
+/** Candidate sign-in: email or phone, "Send code", then the 6-digit code the demo shows on the page. */
+const signInWithCode = (id: string) => {
+  fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: id } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+  const code = /\d{6}/.exec(screen.getByTestId('otp-demo').textContent ?? '')![0];
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: code } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+};
+
 beforeEach(() => {
   window.localStorage.clear();
   const seed = buildSeed(undefined, Date.parse('2026-11-16T10:00:00Z'));
@@ -61,8 +70,7 @@ describe('candidate portal', () => {
   it('signs in by email, updates contact at once and sends standardised fields for review', () => {
     const acct = useStore.getState().users.find((u) => u.candidateId)!;
     renderAt('/careers/login');
-    fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: acct.email } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    signInWithCode(acct.email);
     expect(screen.getByTestId('candidate-portal')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Hue' } });
@@ -80,7 +88,7 @@ describe('candidate portal', () => {
   it('rejects an unknown email and keeps candidates out of internal pages', () => {
     renderAt('/careers/login');
     fireEvent.change(screen.getByLabelText('Email or phone number'), { target: { value: 'ghost@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
     expect(screen.getByRole('alert')).toHaveTextContent('no profile');
   });
 

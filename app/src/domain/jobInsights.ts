@@ -1,3 +1,4 @@
+import { jobStartedAt } from './jobOpenDate';
 import type { Activity, Application, Job } from './types';
 
 const DAY = 86_400_000;
@@ -25,7 +26,7 @@ export function jobStats(job: Job, apps: Application[], activities: Activity[], 
 /** The job's own edit stamp, else the latest thing that happened on it (seeded jobs carry no stamp). */
 export function jobUpdatedAt(job: Job, apps: Application[], activities: Activity[]): string {
   if (job.updatedAt) return job.updatedAt;
-  let latest = job.openedAt;
+  let latest = jobStartedAt(job);
   for (const a of apps) if (a.jobId === job.id && a.stageEnteredAt > latest) latest = a.stageEnteredAt;
   for (const e of activities) if (e.jobId === job.id && e.at > latest) latest = e.at;
   return latest;
@@ -57,7 +58,7 @@ export function jobOptimizations(jobs: Job[], stats: Map<string, JobStats>, now:
     if (job.status === 'pending_approval') out.push({ ...base, kind: 'pending_approval', params: { title: job.title } });
     if (job.status !== 'open') continue;
     if (s.evaluated >= 3 && (s.aiAvg ?? 100) < LOW_MATCH) out.push({ ...base, kind: 'low_match', params: { title: job.title, score: s.aiAvg ?? 0 } });
-    const days = daysSince(job.openedAt, now);
+    const days = daysSince(jobStartedAt(job), now);
     if (days > SLOW_DAYS && s.applicants < FEW_APPLICANTS) out.push({ ...base, kind: 'few_applicants', params: { title: job.title, days, n: s.applicants } });
     if ((job.salaryMin || job.salaryMax) && !job.showSalary) out.push({ ...base, kind: 'hidden_salary', params: { title: job.title } });
   }
@@ -70,8 +71,8 @@ export type JobSort = (typeof JOB_SORTS)[number];
 export function sortJobs(jobs: Job[], by: JobSort, stats: Map<string, JobStats>): Job[] {
   const st = (j: Job) => stats.get(j.id);
   const cmp: Record<JobSort, (a: Job, b: Job) => number> = {
-    newest: (a, b) => b.openedAt.localeCompare(a.openedAt),
-    oldest: (a, b) => a.openedAt.localeCompare(b.openedAt),
+    newest: (a, b) => jobStartedAt(b).localeCompare(jobStartedAt(a)),
+    oldest: (a, b) => jobStartedAt(a).localeCompare(jobStartedAt(b)),
     updated: (a, b) => (st(b)?.updatedAt ?? '').localeCompare(st(a)?.updatedAt ?? ''),
     applicants: (a, b) => (st(b)?.applicants ?? 0) - (st(a)?.applicants ?? 0),
   };

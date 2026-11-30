@@ -52,12 +52,13 @@ export function CardBody({ app, candidate, job, menu, showJob }: BodyProps) {
     <>
       <div className="font-bold text-[13px] text-slate-800 dark:text-white leading-tight line-clamp-2 break-words" title={`${name} · ${app.source} · ${t('pipeline.card.added', { date: fullDate(app.addedAt) })}`}>{name}</div>
       {showJob ? (
-        <div className="text-xs text-gray-500 dark:text-gray-400 truncate flex items-center gap-1" title={job.title}>
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px] shrink-0">work</span>
-          <span className="truncate">{job.title}</span>
+        // Long job titles wrap to a second line before clipping; the full title is in the tooltip.
+        <div className="text-xs text-gray-500 dark:text-gray-400 flex items-start gap-1 min-w-0" title={job.title}>
+          <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-4 shrink-0">work</span>
+          <span className="min-w-0 line-clamp-2 break-words">{job.title}</span>
         </div>
       ) : (
-        candidate?.title && <div className="text-xs text-gray-500 dark:text-gray-400 truncate" title={candidate.title}>{candidate.title}</div>
+        candidate?.title && <div className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 break-words" title={candidate.title}>{candidate.title}</div>
       )}
       <div className="flex items-center gap-1.5 text-2xs min-w-0 min-h-6">
         <AiBadge app={app} />

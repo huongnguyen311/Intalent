@@ -1,8 +1,9 @@
-import { Navigate } from 'react-router-dom';
-import { useShowNew } from '../../hooks';
 import { NotesPage } from './NotesPage';
 
-/** The Notes list is retired in the app (old links land on the pool); the flat page stays for the mockup fixture. */
+/**
+ * Contact notes: reference notes about people who are not (yet) in the Talent Pool. Reached from the Talent Pool
+ * group in the sidebar and from "Add candidate → Contact note" on the pool.
+ */
 export function NotesRoute() {
-  return useShowNew() ? <Navigate to="/candidates" replace /> : <NotesPage />;
+  return <NotesPage />;
 }

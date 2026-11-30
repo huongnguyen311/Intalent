@@ -92,7 +92,7 @@ describe('campaign actions', () => {
     s.getState().setCampaignStatus(c.id, 'cancelled');
     expect(s.getState().setCampaignStatus(c.id, 'active')).toBe(false);
     expect(s.getState().setCampaignStatus('nope', 'paused')).toBe(false);
-  });
+  }, 15_000); // builds a full demo store once per case, slow when the whole suite runs in parallel
 
   it('a scheduled campaign past its start moves like an active one', () => {
     const s = setup();

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { toast } from '../../components/Toast';
-import { fillTemplate } from '../../domain/hiring';
+import { fillTemplate, interviewTime, nextInterview } from '../../domain/hiring';
 import type { Interview, SentEmail } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
+import { fullDate } from '../jds/format';
 import { emailSubject, emailVars } from './emailVars';
 import { BTN_GHOST, BTN_PRIMARY, FIELD, Field } from './ui';
 
@@ -31,6 +32,7 @@ export function EmailComposer({ open, candidateId, applicationId, templateId, in
   const app = useStore((s) => s.applications.find((a) => a.id === applicationId));
   const job = useStore((s) => s.jobs.find((j) => j.id === app?.jobId));
   const templates = useMemo(() => prompts.filter((p) => p.id.startsWith('email-')), [prompts]);
+  const emails = useStore((s) => s.emails);
   const [tpl, setTpl] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -56,6 +58,11 @@ export function EmailComposer({ open, candidateId, applicationId, templateId, in
   if (!candidate) return null;
   const to = candidate.email?.trim();
   const unfilled = /\{\{\w+\}\}/.test(body);
+  // The system already sent this template for the upcoming round (e.g. the invitation on scheduling): warn before a duplicate.
+  const round = app ? interview ?? nextInterview(app) : undefined;
+  const already = tpl && round
+    ? emails.find((e) => e.auto && e.applicationId === app?.id && e.templateId === tpl && e.interviewId === round.id)
+    : undefined;
 
   const send = () => {
     const sent = useStore.getState().sendEmail(
@@ -100,6 +107,12 @@ export function EmailComposer({ open, candidateId, applicationId, templateId, in
         <Field id="email-body" label={t('email.body')}>
           <textarea id="email-body" rows={10} className={`${FIELD} font-mono text-[13px]`} value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
+        {already && round && (
+          <p role="alert" className="rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 flex items-start gap-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">warning</span>
+            <span>{t('email.duplicateWarn', { date: fullDate(already.at), time: interviewTime(round.at) })}</span>
+          </p>
+        )}
         {unfilled && <p className="text-xs text-amber-700 dark:text-amber-300">{t('email.unfilled')}</p>}
         <p className="text-xs text-ink-muted">{t('email.simulated')}</p>
       </div>

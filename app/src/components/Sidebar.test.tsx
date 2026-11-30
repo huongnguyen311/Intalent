@@ -49,7 +49,8 @@ describe('Sidebar', () => {
     for (const name of [/Jobs/, /Pipeline/, /Campaigns/, /Careers page/, /Upload CV/]) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
-    expect(screen.queryByRole('link', { name: /Notes/ })).toBeNull();
+    // Contact notes sit in the Talent Pool group, next to the pool.
+    expect(screen.getByRole('link', { name: /Contact notes/ })).toHaveAttribute('href', '/notes');
     expect(screen.queryByRole('link', { name: /Ultra/ })).toBeNull();
     const careers = screen.getByRole('link', { name: /Careers page/ });
     expect(careers).toHaveAttribute('href', '/careers');
@@ -113,9 +114,15 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /Taxonomy/ })).toBeInTheDocument();
   });
 
-  it('treats Ultra and Notes routes as active for their parent items', () => {
+  it('treats Ultra as active for Upload CV; Contact notes has its own item', () => {
     renderAt('/upload-ultra');
     expect(screen.getByRole('link', { name: /Upload CV/ })).toHaveClass('bg-primary');
+  });
+
+  it('highlights Contact notes on /notes, not the pool', () => {
+    renderAt('/notes');
+    expect(screen.getByRole('link', { name: /Contact notes/ })).toHaveClass('bg-primary');
+    expect(screen.getByRole('link', { name: /Candidate Pool/ })).not.toHaveClass('bg-primary');
   });
 
   it('rail mode shows icons with tooltips only', () => {

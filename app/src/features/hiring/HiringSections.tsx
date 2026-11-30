@@ -18,7 +18,8 @@ import { HandoffDialog } from './HandoffDialog';
 import { InterviewDialog } from './InterviewDialog';
 import { DeclineOfferDialog, OfferDialog } from './OfferDialog';
 import { ScorecardDialog } from './ScorecardDialog';
-import { BTN_SMALL, Pill } from './ui';
+import { BTN_GHOST, BTN_SMALL, FIELD, Pill } from './ui';
+import { Modal } from '../../components/Modal';
 
 type Ctx = { app: Application; candidate?: Candidate; job: Job };
 
@@ -47,12 +48,40 @@ const OFFER_TONE: Record<OfferStatus, 'gray' | 'blue' | 'green' | 'red'> = { dra
 export function HandoffBanner({ app }: { app: Application }) {
   const t = useT();
   const users = useStore((s) => s.users);
+  const canRevoke = useCan()('handoff.revoke');
+  const [revoking, setRevoking] = useState(false);
+  const [reason, setReason] = useState('');
   if (!app.handoff) return null;
+  const confirm = () => {
+    if (useStore.getState().revokeHandoff(app.id, me(), reason)) {
+      toast(t('handoff.revoked'));
+      setRevoking(false);
+      setReason('');
+    }
+  };
   return (
-    <p className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 px-3 py-2 flex items-start gap-2">
-      <span className="material-symbols-outlined text-[18px]">verified</span>
-      <span>{t('handoff.done', { target: app.handoff.target, date: fullDate(app.handoff.at), by: userName(users, app.handoff.by) })}</span>
-    </p>
+    <>
+      <p className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 px-3 py-2 flex items-start gap-2">
+        <span className="material-symbols-outlined text-[18px]">verified</span>
+        <span className="flex-1">{t('handoff.done', { target: app.handoff.target, date: fullDate(app.handoff.at), by: userName(users, app.handoff.by) })}</span>
+        {canRevoke && <button type="button" onClick={() => setRevoking(true)} className="font-bold underline shrink-0">{t('handoff.revoke')}</button>}
+      </p>
+      <Modal
+        open={revoking}
+        title={t('handoff.revoke.title', { target: app.handoff.target })}
+        onClose={() => setRevoking(false)}
+        footer={
+          <>
+            <button onClick={() => setRevoking(false)} className={BTN_GHOST}>{t('common.cancel')}</button>
+            <button disabled={!reason.trim()} onClick={confirm} className="px-4 py-2 text-sm font-medium text-white rounded-lg shadow-sm bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed">{t('handoff.revoke.confirm')}</button>
+          </>
+        }
+      >
+        <p className="text-ink-muted mb-3">{t('handoff.revoke.desc', { target: app.handoff.target })}</p>
+        <label htmlFor="handoff-revoke-reason" className="text-xs font-semibold text-ink-muted">{t('handoff.revoke.reason')}</label>
+        <textarea id="handoff-revoke-reason" rows={3} autoFocus className={`${FIELD} mt-1`} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+    </>
   );
 }
 
@@ -444,6 +473,12 @@ export function OfferSection({ app, candidate }: Ctx) {
               <span className="font-bold">{t('offer.decline.reason')}:</span> {offer.declineReason}
             </p>
           )}
+          {!locked && !final && offer.status === 'declined' && !isClosedOut(app.stage) && (
+            <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.declinedNext')}</p>
+          )}
+          {!locked && !final && offer.status === 'sent' && offer.validUntil < new Date().toISOString().slice(0, 10) && (
+            <p role="alert" className="mt-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 px-3 py-2 text-xs">{t('offer.expired', { date: shortDate(offer.validUntil) })}</p>
+          )}
           {!locked && reopened && (
             <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.reopened')}</p>
           )}
@@ -505,11 +540,23 @@ export function HandoffSection({ app, candidate, job }: Ctx) {
   const [open, setOpen] = useState(false);
   const allowed = useCan()('handoff');
   if (app.stage !== 'hired' || app.handoff || !allowed) return null;
+  // The HRM needs the agreed salary and start date: hand-off waits for an accepted offer, and says so.
+  const ready = app.offer?.status === 'accepted';
+  const why = ready ? undefined : t('handoff.needOffer', { target: HANDOFF_TARGET });
   return (
     <DrawerSection icon="outbox" title={t('handoff.section')}>
       <div className="rounded-xl bg-orange-50 dark:bg-orange-900/10 border border-orange-100 dark:border-orange-900/30 px-4 py-3 flex items-center justify-between gap-3">
-        <p className="text-sm">{t('handoff.prompt', { target: HANDOFF_TARGET })}</p>
-        <button onClick={() => setOpen(true)} className="shrink-0 px-4 py-2 text-sm font-bold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm flex items-center gap-1">
+        <div className="min-w-0">
+          <p className="text-sm">{t('handoff.prompt', { target: HANDOFF_TARGET })}</p>
+          {why && <p id="handoff-why" className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-200">{why}</p>}
+        </div>
+        <button
+          onClick={() => setOpen(true)}
+          disabled={!ready}
+          title={why}
+          aria-describedby={why ? 'handoff-why' : undefined}
+          className="shrink-0 px-4 py-2 text-sm font-bold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary"
+        >
           <span className="material-symbols-outlined text-[18px]">outbox</span>{t('handoff.button')}
         </button>
       </div>
@@ -536,7 +583,14 @@ export function EmailsSection({ app }: { app: Application }) {
                 <span className="material-symbols-outlined text-[16px] text-ink-muted mt-0.5">mail</span>
                 <span className="flex-1 min-w-0">
                   <span className="block font-semibold truncate">{e.subject}</span>
-                  <span className="block text-xs text-ink-muted">{fullDate(e.at)} · {userName(users, e.by)}</span>
+                  <span className="block text-xs text-ink-muted">
+                    {fullDate(e.at)} · {userName(users, e.by)}
+                    {e.auto && (
+                      <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-px rounded-full bg-gray-100 dark:bg-white/10 text-2xs font-semibold text-ink-muted align-middle">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">smart_toy</span>{t('email.auto')}
+                      </span>
+                    )}
+                  </span>
                 </span>
               </button>
               {openId === e.id && <pre className="px-3 pb-3 text-xs whitespace-pre-wrap font-sans">{e.body}</pre>}

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeed } from '../../data/seed';
+import { aiRank } from '../../domain/aiEvaluation';
 import { useStore } from '../../store/store';
 import { PipelinePage } from './PipelinePage';
 
@@ -148,5 +149,40 @@ describe('PipelinePage', () => {
     renderAt('/pipeline/job-1');
     fireEvent.click(screen.getByTestId(`card-${a.id}`));
     expect(within(screen.getByRole('dialog')).getAllByText(/Salary mismatch/)).toHaveLength(1);
+  });
+});
+
+describe('All jobs filters: Source and minimum AI score', () => {
+  const cardIds = () => screen.getAllByTestId(/^card-/).map((el) => el.dataset.testid!.slice(5));
+  const app = (id: string) => useStore.getState().applications.find((a) => a.id === id)!;
+
+  it('Source lists the sources in scope and narrows the board to one', () => {
+    renderAt('/pipeline');
+    const select = screen.getByRole('combobox', { name: 'Source' });
+    const options = within(select).getAllByRole('option').map((o) => o.textContent);
+    expect(options[0]).toBe('All sources');
+    const source = app(cardIds()[0]).source;
+    expect(options).toContain(source);
+    fireEvent.change(select, { target: { value: source } });
+    const ids = cardIds();
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(app(id).source).toBe(source);
+  });
+
+  it('AI score keeps only applications scored at least that much', () => {
+    renderAt('/pipeline');
+    const select = screen.getByRole('combobox', { name: 'AI score' });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any score', '50 or higher', '70 or higher', '85 or higher']);
+    const before = cardIds().length;
+    fireEvent.change(select, { target: { value: '70' } });
+    const ids = cardIds();
+    expect(ids.length).toBeLessThan(before);
+    for (const id of ids) expect(aiRank(app(id))).toBeGreaterThanOrEqual(70);
+  });
+
+  it('a single job keeps its compact bar (no Source / AI score filters)', () => {
+    renderAt('/pipeline/job-1');
+    expect(screen.queryByRole('combobox', { name: 'Source' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'AI score' })).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import type { Lang, User } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 import { pickData, PERSIST_VERSION } from '../../store/persist';
 import {
-  activeWorkspaceId, checkToken, consumeToken, demoHash, enterWorkspace, registerWorkspace, setActiveWorkspace, slugTaken,
+  activeWorkspaceId, checkToken, consumeToken, demoHash, enterWorkspace, registerWorkspace, setActiveWorkspace, slugTaken, listWorkspaces, workspaceUsers,
   tokenUsed, workspaceBySlug, writeWorkspaceData, type TokenCheck,
 } from '../../store/platform';
 import { signInAs } from '../../store/session';
@@ -115,6 +115,8 @@ export function SignupPage() {
     e.preventDefault();
     const email = normalizeEmail(account.email);
     if (!account.name.trim() || !EMAIL.test(email) || account.password.length < 8) return setError(t('signup.err.account'));
+    // One email, one staff account: block an address that already belongs to someone in any workspace.
+    if (listWorkspaces().some((w) => workspaceUsers(w.id).some((u) => normalizeEmail(u.email) === email && u.role !== 'Candidate'))) return setError(t('signup.err.emailTaken'));
     setError('');
     const token = sendVerification(email, account.name.trim());
     const d: Draft = { token, name: account.name.trim(), email, passwordHash: demoHash(account.password) };

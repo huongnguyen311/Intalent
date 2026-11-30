@@ -7,9 +7,9 @@ function union(a: string[], b: string[] = []): string[] {
   return [...new Set([...a, ...b])];
 }
 
-export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'upsertCandidate' | 'updateCandidate' | 'anonymizeCandidate' | 'revealContact' | 'logContactExport'> {
+export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'upsertCandidate' | 'updateCandidate' | 'anonymizeCandidate' | 'revealContact' | 'logContactExport' | 'logParseFailure' | 'logMatchingExport'> {
   return {
-    updateCandidate(id, patch, by) {
+    updateCandidate(id, patch, by, opts) {
       const existing = get().candidates.find((c) => c.id === id);
       if (!existing) return { ok: false, reason: 'not_found' };
       const updated: Candidate = {
@@ -22,7 +22,25 @@ export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions
       // One Candidate per real person: an edit may not make this profile collide with another one.
       const conflict = findDuplicate(get().candidates.filter((c) => c.id !== id), updated);
       if (conflict) return { ok: false, reason: 'duplicate', conflictId: conflict.id };
-      set((s) => ({ candidates: s.candidates.map((c) => (c.id === id ? updated : c)) }));
+      // Audit user edits (not system bookkeeping): which fields changed, and the "do not hire" flag on its own.
+      const events: Activity[] = [];
+      if (by && opts?.audit !== false) {
+        const at = env.now();
+        const changed = (Object.keys(patch) as Array<keyof Candidate>)
+          .filter((k) => k !== 'updatedBy' && k !== 'updatedAt' && JSON.stringify(existing[k]) !== JSON.stringify(updated[k]));
+        if (changed.includes('doNotHire')) {
+          events.push({
+            type: 'candidate_dnh_changed', candidateId: id, by, at,
+            detail: updated.doNotHire ? `Marked "do not hire": ${updated.doNotHire.reason}` : '"Do not hire" flag cleared',
+          });
+        }
+        const fields = changed.filter((k) => k !== 'doNotHire');
+        if (fields.length) events.push({ type: 'candidate_updated', candidateId: id, by, at, detail: `Profile edited: ${fields.join(', ')}` });
+      }
+      set((s) => ({
+        candidates: s.candidates.map((c) => (c.id === id ? updated : c)),
+        ...(events.length ? { activities: [...s.activities, ...events] } : {}),
+      }));
       return { ok: true, candidate: updated };
     },
 
@@ -35,8 +53,21 @@ export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions
       return true;
     },
 
+    logParseFailure(fileName, by) {
+      set((s) => ({ activities: [...s.activities, { type: 'cv_parse_failed', by, at: env.now(), detail: `Could not read CV: ${fileName}` }] }));
+    },
+
     logContactExport(count, by) {
       const activity: Activity = { type: 'pii_exported', by, at: env.now(), detail: `Exported ${count} candidates with email and phone (CSV)` };
+      set((s) => ({ activities: [...s.activities, activity] }));
+    },
+
+    logMatchingExport(jdId, count, by) {
+      const jd = jdId ? get().jds.find((j) => j.id === jdId) : undefined;
+      const activity: Activity = {
+        type: 'matching_exported', ...(jdId ? { jdId } : {}), by, at: env.now(),
+        detail: `Exported ${count} JD Matching results${jd ? ` for ${jd.code}` : ''} (CSV)`,
+      };
       set((s) => ({ activities: [...s.activities, activity] }));
     },
 

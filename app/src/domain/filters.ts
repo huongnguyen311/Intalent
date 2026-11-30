@@ -3,8 +3,8 @@ import { isGap, lastCvAt, matchesGap, type Gap } from './poolQuality';
 import { isEnded } from './stages';
 import type { Application, Candidate } from './types';
 
-export type CandidateSort = 'newest' | 'updated' | 'name' | 'seniority';
-export const CANDIDATE_SORTS: CandidateSort[] = ['newest', 'updated', 'name', 'seniority'];
+export type CandidateSort = 'newest' | 'updated' | 'name' | 'seniority' | 'aiScore';
+export const CANDIDATE_SORTS: CandidateSort[] = ['newest', 'updated', 'name', 'seniority', 'aiScore'];
 
 export interface CandidateQuery {
   /** Name, email, phone, title or a skill. */
@@ -39,6 +39,18 @@ export function seniorityRank(s: string): number {
   return SENIORITY_RANK.indexOf(key === 'middle' ? 'mid' : key);
 }
 
+/**
+ * "Senior Frontend Engineer" from seniority + title, without doubling a level the title already names
+ * ("Senior" + "Senior Frontend Engineer" stays "Senior Frontend Engineer"; "Mid" and "Middle" count as one).
+ */
+export function levelledTitle(seniority: string | undefined, title: string): string {
+  const level = seniority?.trim();
+  if (!level) return title;
+  const words = title.toLowerCase().split(/[^a-z]+/).map((w) => (w === 'middle' ? 'mid' : w));
+  const key = level.toLowerCase() === 'middle' ? 'mid' : level.toLowerCase();
+  return words.includes(key) ? title : `${level} ${title}`.trim();
+}
+
 const has = (haystack: string, needle: string) => haystack.toLowerCase().includes(needle.toLowerCase());
 const digits = (s: string) => s.replace(/\D/g, '');
 
@@ -65,12 +77,28 @@ export function activeApplicationsByCandidate(apps: Application[]): Map<string, 
   return out;
 }
 
+/**
+ * Best AI match per candidate: the highest latest AI evaluation over their applications (any job). Runs on a JD
+ * without criteria do not count. Inlined here (not via aiEvaluation.ts) to keep domain imports acyclic.
+ */
+export function bestAiScores(apps: Application[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const a of apps) {
+    const e = a.aiEvaluations?.[a.aiEvaluations.length - 1];
+    if (!e || e.noCriteria) continue;
+    out.set(a.candidateId, Math.max(out.get(a.candidateId) ?? -1, e.score));
+  }
+  return out;
+}
+
 export function filterCandidates(
   cands: Candidate[],
   q: CandidateQuery,
   sort: CandidateSort,
   now: Date = new Date(),
   activeIds: ReadonlySet<string> = new Set(),
+  /** Needed by the 'aiScore' sort (see bestAiScores); candidates without a score go last. */
+  aiScores: ReadonlyMap<string, number> = new Map(),
 ): Candidate[] {
   const text = q.text?.trim();
   const terms = stackTerms(q.stack);
@@ -94,6 +122,10 @@ export function filterCandidates(
     if (sort === 'name') return a.name.localeCompare(b.name);
     if (sort === 'seniority') return seniorityRank(b.seniority) - seniorityRank(a.seniority);
     if (sort === 'updated') return lastCvAt(b).localeCompare(lastCvAt(a));
+    if (sort === 'aiScore') {
+      const d = (aiScores.get(b.id) ?? -1) - (aiScores.get(a.id) ?? -1);
+      if (d !== 0) return d;
+    }
     return b.createdAt.localeCompare(a.createdAt);
   });
 }

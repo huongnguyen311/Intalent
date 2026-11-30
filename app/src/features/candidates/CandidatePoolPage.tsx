@@ -10,6 +10,7 @@ import { isFixtureMode, MOCKUP_AVATAR_TONES } from '../../data/fixtureMockup';
 import { toCsv } from '../../domain/csv';
 import {
   activeApplicationsByCandidate,
+  bestAiScores,
   CANDIDATE_SORTS,
   filterCandidates,
   isQueryActive,
@@ -30,7 +31,9 @@ import { useT, type TKey } from '../../i18n/i18n';
 import { me, useCan, useMe } from '../../store/session';
 import { contactAccess } from '../../domain/permissions';
 import { useStore } from '../../store/store';
+import { IntakeModal } from '../intake/IntakeModal';
 import { AddToPipelineModal } from './AddToPipelineModal';
+import { PendingReviewBar } from './PendingReviewBar';
 
 const FILTER_BTN =
   'flex items-center gap-2 px-3 py-2 bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-lg text-sm font-medium text-ink dark:text-white hover:border-primary/50 transition-colors whitespace-nowrap ';
@@ -135,6 +138,103 @@ function MultiFilterMenu({ icon, label, options, values, onChange, anyLabel, wid
   );
 }
 
+const SELECT =
+  'w-full px-2 py-1.5 text-sm bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-md text-ink dark:text-white focus:border-primary focus:ring-0';
+
+type MoreField =
+  | { kind: 'select'; key: string; icon: string; label: string; options: Option[]; value: string; onChange: (v: string) => void }
+  | { kind: 'multi'; key: string; icon: string; label: string; options: Option[]; values: string[]; onChange: (v: string[]) => void };
+
+/** Secondary filters behind one "More filters" button; the label counts how many of them are set. */
+function MoreFilters({ fields, anyLabel }: { fields: MoreField[]; anyLabel: string }) {
+  const t = useT();
+  const n = fields.filter((f) => (f.kind === 'select' ? f.value !== '' : f.values.length > 0)).length;
+  return (
+    <Popover
+      trigger={({ open, toggle }) => (
+        <div data-testid="pool-more-filters">
+          <FilterButton icon="tune" label={n ? t('candidates.filter.moreCount', { n }) : t('candidates.filter.more')} open={open} on={n > 0} onClick={toggle} />
+        </div>
+      )}
+    >
+      {() => (
+        <div className="w-72 p-3 space-y-3">
+          {fields.map((f) => (
+            <div key={f.key} className="space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+                <span className="material-symbols-outlined text-[16px]">{f.icon}</span>
+                {f.kind === 'select' ? <label htmlFor={`more-${f.key}`}>{f.label}</label> : <span id={`more-${f.key}`}>{f.label}</span>}
+              </div>
+              {f.kind === 'select' ? (
+                <select id={`more-${f.key}`} className={SELECT} value={f.value} onChange={(e) => f.onChange(e.target.value)}>
+                  <option value="">{anyLabel}</option>
+                  {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              ) : (
+                <div role="group" aria-labelledby={`more-${f.key}`} className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                  {f.options.map((o) => {
+                    const on = f.values.includes(o.value);
+                    return (
+                      <label key={o.value} className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/40 ${on ? 'border-primary/60 text-primary bg-primary/5' : 'border-line dark:border-dark-line text-ink dark:text-white'}`}>
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={on}
+                          onChange={() => f.onChange(on ? f.values.filter((x) => x !== o.value) : [...f.values, o.value])}
+                        />
+                        {o.label}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+/** "Add candidate": upload a CV (the usual path), enter a profile by hand, or keep a contact note. */
+function AddCandidateMenu({ onUpload, onManual, onNote }: { onUpload: () => void; onManual: () => void; onNote: () => void }) {
+  const t = useT();
+  const item = (icon: string, title: TKey, desc: TKey, run: () => void, close: () => void) => (
+    <MenuItem onClick={() => { close(); run(); }}>
+      <span className="material-symbols-outlined text-[20px] text-primary">{icon}</span>
+      <span className="flex flex-col">
+        <span className="font-semibold">{t(title)}</span>
+        <span className="text-xs text-ink-muted">{t(desc)}</span>
+      </span>
+    </MenuItem>
+  );
+  return (
+    <Popover
+      align="right"
+      trigger={({ open, toggle }) => (
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm transition-colors whitespace-nowrap"
+        >
+          <span className="material-symbols-outlined text-[20px]">add</span>
+          {t('candidates.add')}
+          <span className="material-symbols-outlined text-[18px]">expand_more</span>
+        </button>
+      )}
+    >
+      {(close) => (
+        <div className="w-72">
+          {item('cloud_upload', 'candidates.add.upload', 'candidates.add.uploadDesc', onUpload, close)}
+          {item('edit_note', 'candidates.add.manual', 'candidates.add.manualDesc', onManual, close)}
+          {item('sticky_note_2', 'candidates.add.note', 'candidates.add.noteDesc', onNote, close)}
+        </div>
+      )}
+    </Popover>
+  );
+}
+
 function BulkTag({ tags, onApply }: { tags: string[]; onApply: (tag: string) => void }) {
   const t = useT();
   const [draft, setDraft] = useState('');
@@ -209,10 +309,16 @@ export function CandidatePoolPage() {
   /** Candidates queued for the Add to Pipeline modal; null while it is closed. */
   const [pipelineIds, setPipelineIds] = useState<string[] | null>(null);
   const onAddToPipeline = setPipelineIds;
+  /** Manual add / contact note form; null while closed. */
+  const [intake, setIntake] = useState<'pool' | 'note' | null>(null);
 
   const active = useMemo(() => activeApplicationsByCandidate(applications), [applications]);
   const now = useMemo(() => new Date(), []);
-  const filtered = useMemo(() => filterCandidates(candidates, q, sort, now, new Set(active.keys())), [candidates, q, sort, now, active]);
+  const aiScores = useMemo(() => bestAiScores(applications), [applications]);
+  const filtered = useMemo(
+    () => filterCandidates(candidates, q, sort, now, new Set(active.keys()), aiScores),
+    [candidates, q, sort, now, active, aiScores],
+  );
   const filtersActive = isQueryActive(q);
   // The mockup fixture shows a 781-row pool while only holding the first 10 rows.
   const overrideTotal = fixtureTotal !== undefined && !filtersActive ? fixtureTotal : undefined;
@@ -279,7 +385,7 @@ export function CandidatePoolPage() {
     </button>
   );
 
-  const sortOptions: Option[] = CANDIDATE_SORTS.filter((k) => showNew || k !== 'updated').map((k) => ({
+  const sortOptions: Option[] = CANDIDATE_SORTS.filter((k) => showNew || (k !== 'updated' && k !== 'aiScore')).map((k) => ({
     value: k,
     label: t(`candidates.sort.${k}` as TKey),
   }));
@@ -320,8 +426,9 @@ export function CandidatePoolPage() {
   return (
     <AppLayout title={t('nav.candidatePool')} subtitle={isFixtureMode() ? undefined : t('pool.subtitle')}>
       <div className="flex flex-col h-full bg-background-light dark:bg-dark-canvas overflow-hidden">
+        {showNew && <PendingReviewBar />}
         {showNew ? (
-          // One line: search, the three most used filters, Add Candidate on the right.
+          // One line: search, the primary filters (skills, CV owner, pipeline) + More filters, then sort and Add Candidate.
           <div className="relative bg-white dark:bg-dark-surface border-b border-line dark:border-dark-raised px-4 md:px-8 py-3 z-20 shadow-soft">
             <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
               <div className="relative flex-1 min-w-[200px] max-w-md group">
@@ -336,17 +443,45 @@ export function CandidatePoolPage() {
                   onChange={(e) => patch({ text: e.target.value })}
                 />
               </div>
-              <MultiFilterMenu icon="workspace_premium" label={t('candidates.filter.seniority')} options={opt(seniorities)} values={q.seniorities ?? []} onChange={(v) => patch({ seniorities: v })} anyLabel={any} />
-              <FilterMenu icon="translate" label={t('candidates.filter.english')} options={opt(englishLevels)} value={q.english ?? ''} onChange={(v) => patch({ english: v })} anyLabel={any} highlight />
+              {/* Primary filters stay visible; the rest sit behind "More filters". */}
+              <div className="relative w-52 shrink-0 group">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted material-symbols-outlined text-[18px] pointer-events-none group-focus-within:text-primary">category</span>
+                <input
+                  data-testid="pool-filter-stack"
+                  className={`w-full pl-9 pr-3 py-2 bg-white dark:bg-dark-surface border rounded-lg text-sm text-ink dark:text-white placeholder-ink-muted focus:border-primary focus:ring-0 ${q.stack ? 'border-primary/60' : 'border-line dark:border-dark-line'}`}
+                  placeholder={t('candidates.filter.stack')}
+                  aria-label={t('candidates.filter.stack')}
+                  title={t('candidates.filter.stackHint')}
+                  type="text"
+                  value={q.stack ?? ''}
+                  onChange={(e) => patch({ stack: e.target.value })}
+                />
+              </div>
+              <FilterMenu icon="person" label={t('candidates.filter.owner')} options={opt(owners, (v) => userName(users, v))} value={q.owner ?? ''} onChange={(v) => patch({ owner: v })} anyLabel={any} testId="candidates-cvowner-filter" highlight />
               <FilterMenu
-                icon="work_history"
-                label={t('candidates.filter.openToWork')}
-                options={[{ value: '1', label: t('candidates.filter.yes') }, { value: '0', label: t('candidates.filter.no') }]}
-                value={flag(q.openToWork)}
-                onChange={(v) => patch({ openToWork: unflag(v) })}
+                icon="view_kanban"
+                label={t('candidates.filter.pipeline')}
+                options={[{ value: '1', label: t('candidates.filter.inPipeline') }, { value: '0', label: t('candidates.filter.notInPipeline') }]}
+                value={flag(q.inPipeline)}
+                onChange={(v) => patch({ inPipeline: unflag(v) })}
                 anyLabel={any}
                 highlight
-                testId="pool-filter-open"
+                testId="pool-filter-pipeline"
+              />
+              <MoreFilters
+                anyLabel={any}
+                fields={[
+                  { kind: 'multi', key: 'seniority', icon: 'workspace_premium', label: t('candidates.filter.seniority'), options: opt(seniorities), values: q.seniorities ?? [], onChange: (v) => patch({ seniorities: v }) },
+                  { kind: 'select', key: 'english', icon: 'translate', label: t('candidates.filter.english'), options: opt(englishLevels), value: q.english ?? '', onChange: (v) => patch({ english: v }) },
+                  {
+                    kind: 'select', key: 'open', icon: 'work_history', label: t('candidates.filter.openToWork'),
+                    options: [{ value: '1', label: t('candidates.filter.yes') }, { value: '0', label: t('candidates.filter.no') }],
+                    value: flag(q.openToWork), onChange: (v) => patch({ openToWork: unflag(v) }),
+                  },
+                  { kind: 'multi', key: 'tags', icon: 'sell', label: t('candidates.filter.tag'), options: opt(tags), values: q.tags ?? [], onChange: (v) => patch({ tags: v }) },
+                  { kind: 'select', key: 'location', icon: 'location_on', label: t('candidates.filter.location'), options: opt(locations), value: q.location ?? '', onChange: (v) => patch({ location: v }) },
+                  { kind: 'select', key: 'domain', icon: 'domain', label: t('candidates.filter.domain'), options: opt(domains), value: q.domain ?? '', onChange: (v) => patch({ domain: v }) },
+                ]}
               />
               {q.gap && (
                 <span data-testid="pool-gap-chip" className="flex items-center gap-1 pl-3 pr-1 py-1.5 rounded-lg bg-primary/10 text-primary text-sm font-semibold whitespace-nowrap">
@@ -363,14 +498,22 @@ export function CandidatePoolPage() {
                   {t('candidates.filter.clear')}
                 </button>
               )}
-              <div className="ml-auto pl-2 shrink-0">
-                <button
-                  onClick={() => navigate({ pathname: '/upload', search: fixtureSearch })}
-                  className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm transition-colors whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[20px]">add</span>
-                  {t('candidates.add')}
-                </button>
+              <div className="ml-auto pl-2 shrink-0 flex items-center gap-2">
+                <div data-testid="pool-sort">
+                  <FilterMenu
+                    icon="sort"
+                    label={t('candidates.filter.sort')}
+                    options={sortOptions.filter((o) => o.value !== 'newest')}
+                    value={sort === 'newest' ? '' : sort}
+                    onChange={(v) => write({ sort: (v || 'newest') as CandidateSort })}
+                    anyLabel={t('candidates.sort.dateAdded')}
+                  />
+                </div>
+                <AddCandidateMenu
+                  onUpload={() => navigate({ pathname: '/upload', search: fixtureSearch })}
+                  onManual={() => setIntake('pool')}
+                  onNote={() => setIntake('note')}
+                />
               </div>
             </div>
           </div>
@@ -579,6 +722,11 @@ export function CandidatePoolPage() {
                                 <span aria-hidden="true" className="material-symbols-outlined text-[18px]">lock_open</span>
                               </button>
                             )}
+                            {revealable(c) && (
+                              <span data-testid={`pool-reveal-logged-${c.id}`} title={t('candidates.pii.loggedHint')} className="-ml-2 text-2xs font-medium text-ink-muted whitespace-nowrap">
+                                {t('candidates.pii.logged')}
+                              </span>
+                            )}
                             {!showNew && piiButton}
                           </div>
                         </td>
@@ -677,6 +825,7 @@ export function CandidatePoolPage() {
       {showNew && (
         <AddToPipelineModal open={pipelineIds !== null} onClose={() => setPipelineIds(null)} candidateIds={pipelineIds ?? []} />
       )}
+      {showNew && <IntakeModal open={intake !== null} initialMode={intake ?? undefined} onClose={() => setIntake(null)} />}
     </AppLayout>
   );
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMockupFixture } from '../../data/fixtureMockup';
@@ -155,6 +155,18 @@ describe('SystemConfigPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: /AI Usage & Cost/ }));
     expect(screen.getByText(/Simulated figures/)).toBeInTheDocument();
   });
+
+  it('states the session idle timeouts read-only in the security section, and audits a prompt edit', () => {
+    page(<SystemConfigPage />);
+    const sec = screen.getByTestId('security-settings');
+    expect(within(sec).getByText(/Staff accounts: 8 hours/)).toBeInTheDocument();
+    expect(within(sec).getByText(/Candidate accounts: 7 days/)).toBeInTheDocument();
+    expect(within(sec).queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Edit Prompt: Jd Matching/ }));
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Audited.' } });
+    click('Save');
+    expect(useStore.getState().activities[useStore.getState().activities.length - 1].type).toBe('config_updated');
+  });
 });
 
 describe('TaContributionPage', () => {
@@ -182,7 +194,7 @@ describe('TaContributionPage', () => {
     expect(useStore.getState().candidates[0].cvOwner).toBe(to.id);
   });
 
-  it('exports cv-theo-ta.csv with a real download', async () => {
+  it('exports the CSV in the UI language with a real download', async () => {
     const create = vi.fn(() => 'blob:x');
     let blob: Blob | undefined;
     URL.createObjectURL = ((b: Blob) => { blob = b; return create(); }) as typeof URL.createObjectURL;
@@ -193,14 +205,32 @@ describe('TaContributionPage', () => {
     });
     page(<TaContributionPage />);
     fireEvent.click(screen.getByTestId('ta-contribution-export-button'));
-    expect(names).toEqual(['cv-theo-ta.csv']);
+    expect(names).toEqual(['cvs-by-ta.csv']);
     const raw = await blob!.arrayBuffer();
     expect(Array.from(new Uint8Array(raw).slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(raw).slice(1);
-    expect(text).toContain('CV mới');
-    expect(text.split('\r\n')[0]).toBe('TA,CV mới,Upload trùng,Parse lỗi,Đang xử lý,Nhận chuyển giao,Chuyển đi,Tổng');
+    expect(text.split('\r\n')[0]).toBe('TA,New CVs,Duplicate uploads,Parse failed,Processing,Received,Transferred out,Total');
     const lines = text.split('\r\n');
-    expect(lines[lines.length - 1].startsWith('Tổng,')).toBe(true);
+    expect(lines[lines.length - 1].startsWith('Total,')).toBe(true);
+
+    // Vietnamese UI: Vietnamese file name and headers.
+    names.length = 0;
+    act(() => useStore.setState((st) => ({ ui: { ...st.ui, lang: 'vi' } })));
+    fireEvent.click(screen.getByTestId('ta-contribution-export-button'));
+    expect(names).toEqual(['cv-theo-ta.csv']);
+    const viText = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blob!.arrayBuffer()).slice(1);
+    expect(viText.split('\r\n')[0]).toBe('TA,CV mới,Upload trùng,Parse lỗi,Đang xử lý,Nhận chuyển giao,Chuyển đi,Tổng');
     click.mockRestore();
+  });
+
+  it('follows the UI language (English UI shows no Vietnamese)', () => {
+    useStore.setState({ ...buildMockupFixture() });
+    page(<TaContributionPage />);
+    expect(screen.getByTestId('ta-contribution-tab-contribution')).toHaveTextContent('CV statistics');
+    expect(screen.getByTestId('ta-contribution-tab-transfers')).toHaveTextContent('Transfer history');
+    expect(screen.getByTestId('ta-contribution-intro')).toHaveTextContent('Unattributed');
+    act(() => useStore.setState((st) => ({ ui: { ...st.ui, lang: 'vi' } })));
+    expect(screen.getByTestId('ta-contribution-tab-contribution')).toHaveTextContent('Thống kê CV');
+    expect(within(screen.getByTestId('ta-contribution-table')).getByText('Chưa xác định (trước khi ghi nhận CV Owner)')).toBeInTheDocument();
   });
 });

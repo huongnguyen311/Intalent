@@ -49,7 +49,8 @@ describe('seed', () => {
     expect(s.jobs.filter((j) => j.status === 'pending_approval')).toHaveLength(2);
     expect(s.jobs.filter((j) => j.status === 'closed')).toHaveLength(2);
     expect(s.jobs.filter((j) => j.status === 'on_hold')).toHaveLength(1);
-    expect(s.applications).toHaveLength(85);
+    // 85 + one hire on an open job (job-9) that is not handed off yet, so the hand-off can be tried.
+    expect(s.applications).toHaveLength(86);
     // Every column of the default board has cards; optional columns (AI Screening, Assessment, custom...) start empty.
     for (const stage of jobStages({})) {
       expect(s.applications.some((a) => a.stage === stage)).toBe(true);

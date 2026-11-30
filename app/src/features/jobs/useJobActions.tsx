@@ -6,7 +6,7 @@ import type { Job } from '../../domain/types';
 import { useT, type TKey } from '../../i18n/i18n';
 import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
-import { FIELD } from '../../components/ui';
+import { BTN_GHOST, BTN_PRIMARY, FIELD } from '../../components/ui';
 
 export interface JobAction {
   id: 'publish' | 'submit' | 'approve' | 'reject' | 'withdraw' | 'hold' | 'close' | 'reopen';
@@ -30,17 +30,22 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
   const [rejecting, setRejecting] = useState<Job | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  /** A job about to go public (approve & publish, or publish a draft); waits for the user to confirm. */
+  const [publishing, setPublishing] = useState<{ job: Job; run: () => void } | null>(null);
 
-  const act = (id: JobAction['id'], icon: string, label: TKey, run: () => void, msg: TKey, primary?: boolean): JobAction => ({
+  const act =(id: JobAction['id'], icon: string, label: TKey, run: () => void, msg: TKey, primary?: boolean): JobAction => ({
     id, icon, label: t(label), primary, run: () => { run(); if (msg) toast(t(msg)); },
   });
+
+  /** Going public is not undoable from the careers site's side (candidates see it at once), so it asks first. */
+  const confirmFirst = (a: JobAction, job: Job): JobAction => ({ ...a, run: () => setPublishing({ job, run: a.run }) });
 
   const actionsFor = (job: Job): JobAction[] => {
     const s = useStore.getState();
     const out: JobAction[] = [];
     if (job.status === 'pending_approval') {
       if (canApprove) {
-        out.push(act('approve', 'verified', 'jobs.menu.approve', () => s.approveJob(job.id), 'jobs.toast.approved', true));
+        out.push(confirmFirst(act('approve', 'verified', 'jobs.menu.approve', () => s.approveJob(job.id), 'jobs.toast.approved', true), job));
         out.push({ id: 'reject', icon: 'undo', label: t('jobs.menu.reject'), run: () => { setReason(''); setError(''); setRejecting(job); } });
       } else if (canEdit) {
         out.push(act('withdraw', 'undo', 'jobs.menu.withdraw', () => s.setJobStatus(job.id, 'draft'), 'jobs.toast.withdrawn'));
@@ -50,7 +55,7 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
     if (!canEdit) return out;
     if (job.status === 'draft') {
       out.push(canApprove
-        ? act('publish', 'publish', 'jobs.menu.publish', () => s.setJobStatus(job.id, 'open'), 'jobs.toast.published', true)
+        ? confirmFirst(act('publish', 'publish', 'jobs.menu.publish', () => s.setJobStatus(job.id, 'open'), 'jobs.toast.published', true), job)
         : act('submit', 'send', 'jobs.menu.submit', () => s.requestJobApproval(job.id), 'jobs.toast.submitted', true));
     }
     if (job.status === 'open') out.push(act('hold', 'pause_circle', 'jobs.menu.hold', () => s.setJobStatus(job.id, 'on_hold'), 'jobs.toast.onHold'));
@@ -67,7 +72,26 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
     setRejecting(null);
   };
 
+  const confirmPublish = () => {
+    publishing?.run();
+    setPublishing(null);
+  };
+
   const dialog = (
+    <>
+    <Modal
+      open={publishing !== null}
+      title={t('jobs.publishConfirm.title')}
+      onClose={() => setPublishing(null)}
+      footer={
+        <>
+          <button type="button" onClick={() => setPublishing(null)} className={BTN_GHOST}>{t('common.cancel')}</button>
+          <button type="button" onClick={confirmPublish} className={BTN_PRIMARY}>{t('jobs.publishConfirm.confirm')}</button>
+        </>
+      }
+    >
+      <p className="text-sm text-ink-muted">{publishing ? t('jobs.publishConfirm.body', { title: publishing.job.title }) : ''}</p>
+    </Modal>
     <Modal
       open={rejecting !== null}
       title={t('jobs.reject.title')}
@@ -84,6 +108,7 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
       {rejecting && <p className="text-xs text-ink-muted mt-2">{rejecting.title}</p>}
     </Modal>
+    </>
   );
 
   return { actionsFor, dialog };

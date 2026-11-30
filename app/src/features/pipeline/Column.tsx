@@ -1,5 +1,6 @@
 import { useStageName } from './jobStageContext';
 import { useDroppable } from '@dnd-kit/core';
+import type { ColumnSla } from '../../domain/pipeline';
 import type { Application, Candidate, Job, Stage } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 import { STAGE_COLOR } from '../jobs/JobBits';
@@ -20,9 +21,11 @@ type Props = {
   /** Bulk selection (ids across the whole board); omit to hide checkboxes. */
   selected?: Set<string>;
   onSelect?: (ids: string[], on: boolean) => void;
+  /** Header SLA line (unfiltered numbers). */
+  sla?: ColumnSla;
 };
 
-export function Column({ stage, apps, candidates, jobOf, showJob, onOpen, onMove, selected, onSelect }: Props) {
+export function Column({ stage, apps, candidates, jobOf, showJob, onOpen, onMove, selected, onSelect, sla }: Props) {
   const t = useT();
   const label = useStageName();
   const { setNodeRef, isOver } = useDroppable({ id: stage });
@@ -44,7 +47,7 @@ export function Column({ stage, apps, candidates, jobOf, showJob, onOpen, onMove
       className={`w-[252px] shrink-0 flex flex-col rounded-xl border overflow-hidden p-2 transition-[background-color,box-shadow] ${over}`}
       style={tint}
     >
-      <ColumnHeader stage={stage} count={apps.length} />
+      <ColumnHeader stage={stage} count={apps.length} sla={sla} />
       <div className="flex-1 flex flex-col gap-2 min-h-[80px] pt-1">
         {apps.map((a) => {
           const card = (

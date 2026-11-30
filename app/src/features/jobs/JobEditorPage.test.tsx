@@ -67,6 +67,20 @@ describe('JobEditorPage', () => {
     expect(screen.getByLabelText('Title')).toHaveValue(jd.title);
   });
 
+  it('fromJd also inherits department, location and level from the JD, but never pay', () => {
+    const jd = useStore.getState().jds.find((j) => j.id === 'jd-2026-002')!;
+    expect(jd.location).toBeTruthy();
+    renderAt('/jobs/new?fromJd=jd-2026-002');
+    expect(screen.getByLabelText('Department')).toHaveValue('Engineering');
+    expect(screen.getByLabelText('Location')).toHaveValue(jd.location);
+    expect(screen.getByLabelText('Level')).toHaveValue(jd.seniority);
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    const [job] = useStore.getState().jobs;
+    expect(job).toMatchObject({ department: 'Engineering', location: jd.location });
+    expect(job.salaryMin).toBeUndefined();
+    expect(job.salaryMax).toBeUndefined();
+  });
+
   it('old links redirect', () => {
     const a = renderAt('/jobs?new=1');
     expect(where()).toBe('/jobs/new');

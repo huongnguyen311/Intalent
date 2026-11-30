@@ -50,7 +50,30 @@ describe('generateJdFromTitle', () => {
     expect(x.seniority).toBe('Junior');
     expect(x.minYears).toBe(1);
     expect(x.responsibilities).toContain('Plan and run manual and automated tests');
-    expect(x.skills).toEqual(['Selenium', 'Jira']);
+    expect(x.skills).toEqual(expect.arrayContaining(['Selenium', 'Jira']));
+    expect(x.responsibilities).toContain('Deliver well-scoped tasks with guidance from senior teammates');
+  });
+
+  it('drafts a Senior Java Developer with a real stack, a domain and senior-level duties', () => {
+    const x = generateJdFromTitle('Senior Java Developer');
+    expect(x.seniority).toBe('Senior');
+    expect(x.minYears).toBe(5);
+    expect(x.skills.length).toBeGreaterThanOrEqual(5);
+    expect(x.skills).toEqual(expect.arrayContaining(['Java', 'Spring Boot', 'Microservices']));
+    expect(x.domains.length).toBeGreaterThan(0);
+    expect(x.responsibilities!.join(' ')).toMatch(/Spring Boot/);
+    expect(x.responsibilities).toContain('Review code and mentor junior and middle teammates');
+    expect(x.mustHave).toContain('5+ years of experience as a Java Developer');
+    expect(x.mustHave!.join(' ')).toMatch(/Deep, hands-on expertise in Java/);
+    expect(x.niceToHave!.length).toBeGreaterThan(0);
+  });
+
+  it('a domain named in the title wins, and the level changes the copy', () => {
+    expect(generateJdFromTitle('Fintech Backend Engineer').domains).toEqual(['Fintech']);
+    const junior = generateJdFromTitle('Junior Java Developer');
+    expect(junior.responsibilities).not.toContain('Review code and mentor junior and middle teammates');
+    expect(junior.mustHave!.join(' ')).toMatch(/Good fundamentals in Java/);
+    expect(generateJdFromTitle('JavaScript Developer').skills).not.toContain('Spring Boot');
   });
 
   it('falls back to the form seniority and generic duties', () => {

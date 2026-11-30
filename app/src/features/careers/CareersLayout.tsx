@@ -21,6 +21,7 @@ export function CareersLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isHome = pathname.replace(/\/$/, '') === '/careers';
+  const isMe = pathname.startsWith('/me');
   const isCandidate = normalizeRole(useMe().role) === 'Candidate';
   // Company settings (PRD 3.1) brand the careers site; the original demo keeps the InTalent look.
   const stored = useStore((s) => s.company);
@@ -69,7 +70,7 @@ export function CareersLayout() {
           </nav>
         </div>
       </header>
-      <main className={isHome ? 'flex-1 w-full' : 'flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12'}>
+      <main className={isHome ? 'flex-1 w-full' : `flex-1 w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 ${isMe ? 'max-w-7xl' : 'max-w-6xl'}`}>
         <Outlet />
       </main>
       <footer className="bg-[#0c0a09] text-white/60 border-t border-white/[0.06]">

@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+/** Gap kept between an open panel and the viewport edge. */
+const EDGE = 8;
 
 type Props = {
   trigger: (a: { open: boolean; toggle: () => void }) => ReactNode;
@@ -9,12 +12,35 @@ type Props = {
 
 /**
  * Click-to-open menu. The panel is `fixed` so it is not clipped by the scrolling table / filter bar that hosts it;
- * it closes on outside click, Escape or any scroll.
+ * it closes on outside click, Escape or any scroll. Once open it is nudged back inside the viewport (and flipped above
+ * the trigger when there is no room below), so a wide panel never spills over the next column or off screen.
  */
 export function Popover({ trigger, children, wrapperClass, align = 'left' }: Props) {
   const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const open = pos !== null;
+
+  // Measure the rendered panel and keep it on screen: shift it sideways, and open upwards if it would run off the bottom.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const r = ref.current?.getBoundingClientRect();
+    if (!pos || !el || !r) return;
+    const box = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const next = { ...pos };
+    if (box.right > vw - EDGE) {
+      if (next.left !== undefined) next.left = Math.max(EDGE, vw - EDGE - box.width);
+      else next.right = EDGE;
+    }
+    if (box.left < EDGE) {
+      if (next.right !== undefined) next.right = Math.max(EDGE, vw - EDGE - box.width);
+      else next.left = EDGE;
+    }
+    if (box.bottom > vh - EDGE && r.top - 4 - box.height >= EDGE) next.top = r.top - 4 - box.height;
+    if (next.top !== pos.top || next.left !== pos.left || next.right !== pos.right) setPos(next);
+  }, [pos]);
   const close = () => setPos(null);
 
   useEffect(() => {
@@ -53,9 +79,10 @@ export function Popover({ trigger, children, wrapperClass, align = 'left' }: Pro
       {trigger({ open, toggle })}
       {pos && (
         <div
+          ref={panel}
           role="menu"
           style={pos}
-          className={`fixed z-50 min-w-[160px] max-h-72 overflow-y-auto py-1 bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-lg shadow-lg`}
+          className={`fixed z-50 min-w-[160px] max-w-[calc(100vw-16px)] max-h-72 overflow-y-auto py-1 bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-lg shadow-lg`}
         >
           {children(close)}
         </div>

@@ -1,4 +1,5 @@
 import { fillTemplate, formatMoney, interviewTime, shortDate, TEMPLATE } from '../domain/hiring';
+import { levelledTitle } from '../domain/filters';
 import { hasCriteria, parseQuery, searchCandidates } from '../domain/scoring';
 import { CAREERS_ACTOR, SOURCE_CV_UPLOAD, SOURCE_MANUAL } from '../domain/sources';
 import { stageLabel } from '../domain/stages';
@@ -189,10 +190,10 @@ export function withProfiles(candidates: Candidate[], base: number): Candidate[]
     const focus = c.skills.slice(0, 3).join(', ');
     return {
       ...c,
-      headline: `${c.seniority} ${c.title} · ${focus}`,
+      headline: `${levelledTitle(c.seniority, c.title)} · ${focus}`,
       location: CITIES[i % CITIES.length],
       summary: years
-        ? `${c.seniority} ${c.title} with ${years}+ years in ${c.domains.join(' and ')}. Works mainly with ${focus}.`
+        ? `${levelledTitle(c.seniority, c.title)} with ${years}+ years in ${c.domains.join(' and ')}. Works mainly with ${focus}.`
         : `${c.title} intern in ${c.domains.join(' and ')}, learning ${focus}.`,
       linkedin: `https://linkedin.example.com/in/${slug(c.name)}-${c.id.slice(-3)}`,
       primarySkills: c.skills.slice(0, 3),
@@ -305,10 +306,13 @@ function rejectedRounds(a: Application, k: number): Interview[] {
   }];
 }
 
+/** Offers are made in VND (payroll currency), also on jobs advertised in USD: those convert at about 25,000 ₫/USD. */
+const VND_PER_USD = 25_000;
+
 function offerAmount(job: Job | undefined, k: number): Pick<Offer, 'salary' | 'currency'> {
-  if (job?.currency === 'USD') return { salary: 3500 + 250 * (k % 4), currency: 'USD' };
-  const lo = job?.salaryMin ?? 40 * MIL;
-  const hi = job?.salaryMax ?? 50 * MIL;
+  const rate = job?.currency === 'USD' ? VND_PER_USD : 1;
+  const lo = job?.salaryMin ? job.salaryMin * rate : 40 * MIL;
+  const hi = job?.salaryMax ? job.salaryMax * rate : 50 * MIL;
   return { salary: Math.round((lo + (hi - lo) * (0.4 + 0.15 * (k % 4))) / MIL) * MIL, currency: 'VND' };
 }
 
@@ -380,12 +384,13 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
     if (!job || !c) continue;
     const ref = { candidateId: c.id, applicationId: a.id, jobId: job.id };
     const log = (type: Activity['type'], by: string, at: number, detail: string) => acts.push({ type, ...ref, by, at: iso(before(at)), detail });
-    const mail = (templateId: string, by: string, at: number, vars: Record<string, string>) => {
+    // `extra` marks what the system sent by itself (acknowledgements, stage notices, invitations on scheduling).
+    const mail = (templateId: string, by: string, at: number, vars: Record<string, string>, extra: Pick<SentEmail, 'auto' | 'interviewId'> = { auto: true }) => {
       const tpl = s.prompts.find((p) => p.id === templateId);
       if (!tpl || !c.email) return;
       const subject = `${tpl.name} – ${job.title}`;
       const when = iso(before(at));
-      emails.push({ id: `mail-seed-${emails.length + 1}`, ...ref, templateId, to: c.email, subject, body: fillTemplate(tpl.text, { name: c.name, job: job.title, ...vars }), by, at: when });
+      emails.push({ id: `mail-seed-${emails.length + 1}`, ...ref, templateId, ...extra, to: c.email, subject, body: fillTemplate(tpl.text, { name: c.name, job: job.title, ...vars }), by, at: when });
       acts.push({ type: 'email_sent', ...ref, by, at: when, detail: `Email sent: ${subject}` });
     };
 
@@ -400,7 +405,7 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
       // Booked a few days ahead, never after the round itself, never before the previous booking.
       const bookedAt = before(Math.max(booked, Math.min(start - 3 * DAY, start - 2 * HOUR)));
       log('interview_scheduled', iv.createdBy, bookedAt, `${iv.round} scheduled for ${interviewTime(iv.at)}`);
-      mail(TEMPLATE.interview, iv.createdBy, bookedAt + 60_000, { time: interviewTime(iv.at), place: iv.place || 'Phone call' });
+      mail(TEMPLATE.interview, iv.createdBy, bookedAt + 60_000, { time: interviewTime(iv.at), place: iv.place || 'Phone call' }, { auto: true, interviewId: iv.id });
       if (iv.status === 'cancelled') log('interview_cancelled', iv.createdBy, Math.min(start - HOUR, bookedAt + 6 * HOUR), `${iv.round} cancelled`);
       for (const sc of iv.scorecards) log('scorecard_submitted', sc.by, Date.parse(sc.at), `Scorecard for ${iv.round}: ${sc.recommendation}`);
       booked = bookedAt + HOUR;
@@ -414,7 +419,7 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
         log('offer_updated', o.createdBy, Date.parse(o.sentAt), 'Offer sent');
         mail(TEMPLATE.offer, o.createdBy, Date.parse(o.sentAt) + 60_000, {
           salary: formatMoney(o.salary, o.currency), startDate: shortDate(o.startDate), validUntil: shortDate(o.validUntil), portalLink: '/careers/login',
-        });
+        }, {});
       }
       if (o.respondedAt) log('offer_updated', o.createdBy, Date.parse(o.respondedAt), o.status === 'accepted' ? 'Offer accepted' : `Offer declined: ${o.declineReason}`);
     }

@@ -140,6 +140,20 @@ describe('CandidateProfilePage', () => {
     expect(screen.getByLabelText('Email')).not.toHaveAttribute('readonly');
   });
 
+  it('a Recruiter outside their jobs sees "Logged" next to the show-contact button, no confirm dialog', () => {
+    const s = useStore.getState();
+    const c = s.candidates[0];
+    const recruiter = s.users.find((u) => u.role === 'Recruiter' && u.status !== 'Inactive' && u.id !== c.cvOwner)!;
+    useStore.setState({ ui: { ...s.ui, actingAs: recruiter.id, piiUnlocked: false } });
+    renderAt(`/candidates/${id}`);
+    expect(screen.getAllByTestId('reveal-logged')).toHaveLength(2);
+    expect(screen.getAllByTestId('reveal-logged')[0]).toHaveTextContent('Logged');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show contact details (recorded in the audit log)' })[0]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useStore.getState().activities.some((a) => a.type === 'pii_revealed' && a.candidateId === id)).toBe(true);
+    expect(screen.queryByTestId('reveal-logged')).toBeNull();
+  });
+
   it('?edit=1 puts the cursor in the name field', () => {
     renderAt(`/candidates/${id}?edit=1`);
     expect(screen.getByLabelText('Full Name')).toHaveFocus();

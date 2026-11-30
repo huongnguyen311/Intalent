@@ -160,7 +160,7 @@ describe('Board', () => {
 
     it('default board: the 7 basic columns, all open when the pipeline is quiet', () => {
       renderBoard();
-      const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => id !== 'column-header' && id !== 'column-count');
+      const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => !['column-header', 'column-count', 'column-sla', 'column-overdue'].includes(id!));
       expect(ids).toEqual(['column-new', 'column-screening', 'column-interview', 'column-final_interview', 'column-offer', 'column-hired', 'column-rejected']);
       expect(screen.getByTestId('column-rejected')).not.toHaveClass('w-12');
       expect(screen.getByTestId('column-offer')).not.toHaveClass('w-12');
@@ -173,7 +173,7 @@ describe('Board', () => {
           : j)),
       }));
       renderBoard();
-      const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => id !== 'column-header' && id !== 'column-count');
+      const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => !['column-header', 'column-count', 'column-sla', 'column-overdue'].includes(id!));
       expect(ids.slice(0, 4)).toEqual(['column-new', 'column-custom_1', 'column-screening', 'column-interview']);
       expect(within(screen.getByTestId('column-custom_1')).getByText('Phone call')).toBeInTheDocument();
       expect(within(screen.getByTestId('column-screening')).getByText('CV review')).toBeInTheDocument();
@@ -248,11 +248,42 @@ describe('Board', () => {
     expect(within(card(names[1])).getByText('1n')).toBeInTheDocument();
   });
 
-  it('column header shows only name and count (no SLA or share line)', () => {
+  it('column header shows the stage SLA and how many cards are past it (no share line)', () => {
     renderBoard();
-    const h = within(screen.getByTestId('column-screening'));
-    expect(h.queryByText(/SLA/)).toBeNull();
-    expect(h.queryByText('67%')).toBeNull();
+    const sla = (stage: string) => within(screen.getByTestId(`column-${stage}`)).getByTestId('column-sla');
+    // a1 sits 4 days in HR Screening (SLA 3), a2 only 1 day.
+    expect(sla('screening')).toHaveTextContent('SLA 3d');
+    expect(within(sla('screening')).getByTestId('column-overdue')).toHaveTextContent('1 late');
+    expect(sla('new')).toHaveTextContent('SLA 2d');
+    expect(within(sla('new')).queryByTestId('column-overdue')).toBeNull();
+    // End columns have no SLA (the line stays empty so cards line up).
+    expect(sla('hired')).toHaveTextContent('');
+    expect(within(screen.getByTestId('column-screening')).queryByText('67%')).toBeNull();
+  });
+
+  it('a filter changes the card count but not the overdue number', () => {
+    render(<MemoryRouter><Board job={job()} filter={{ text: names[1] }} /></MemoryRouter>);
+    const col = within(screen.getByTestId('column-screening'));
+    expect(col.getByTestId('column-count')).toHaveTextContent('1');
+    expect(col.getByTestId('column-overdue')).toHaveTextContent('1 late');
+  });
+
+  it('Move to lists every column of the job in board order, AI Screening right after New', () => {
+    useStore.setState((s) => ({ applications: [...s.applications, app('a9', s.candidates[5].id, 'ai_screening', 0)] }));
+    renderBoard();
+    const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => !['column-header', 'column-count', 'column-sla', 'column-overdue'].includes(id!));
+    expect(ids.slice(0, 3)).toEqual(['column-new', 'column-ai_screening', 'column-screening']);
+    fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
+      ['AI Screening', 'HR Screening', '1st Interview', '2nd Interview', 'Offer', 'Hired', 'Rejected'],
+    );
+  });
+
+  it('Move to follows a job that runs AI Screening', () => {
+    useStore.setState((s) => ({ jobs: s.jobs.map((j) => (j.id === 'job-1' ? { ...j, pipeline: ['ai_screening', 'screening', 'interview', 'offer'] } : j)) }));
+    renderBoard();
+    fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['AI Screening', 'HR Screening', '1st Interview', 'Offer', 'Hired', 'Rejected']);
   });
 
   it('filter changes the column count', () => {

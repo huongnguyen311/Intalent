@@ -235,14 +235,13 @@ describe('JdEditorPage', () => {
     expect(screen.getByLabelText('Job title or JD text')).toHaveValue('Senior Backend Engineer');
     fireEvent.click(screen.getByRole('button', { name: /Fill form with AI/ }));
     expect(screen.getByLabelText(/JD Title/)).toHaveValue('Senior Backend Engineer');
-    expect(screen.getByText(/4 skills · 3 must-have · 1 nice-to-have · 5 yrs/)).toBeInTheDocument();
-    // Three sections only: the old "Full Text & Careers Content" row is gone.
+    // A title alone now drafts a real stack, senior-level requirements and the role's usual domains.
+    expect(screen.getByText(/6 skills · 6 must-have · 2 nice-to-have · 5 yrs/)).toBeInTheDocument();
+    expect(screen.getByText(/Senior Backend Engineer · SaaS, Fintech/)).toBeInTheDocument();
+    expect(screen.queryByText(/Still empty: Domain/)).toBeNull();
+    // Three sections only, and the subtitle says so.
     expect(screen.queryByText(/^4\. /)).toBeNull();
-    // A title alone gives no domain: the bar says what is still required, and it clears once filled.
-    expect(screen.getByText('Still empty: Domain')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/^Domain/, { selector: 'input' }), { target: { value: 'Fintech' } });
-    fireEvent.keyDown(screen.getByLabelText(/^Domain/, { selector: 'input' }), { key: 'Enter' });
-    expect(screen.queryByText('Still empty: Domain')).toBeNull();
+    expect(screen.getByText(/fill in the 3 sections by hand/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
     expect(screen.getByLabelText(/JD Title/)).toHaveValue('My own title');
     expect(screen.getByLabelText('Job title or JD text')).toHaveValue('Senior Backend Engineer');
@@ -394,6 +393,18 @@ describe('JdEditorPage', () => {
     expect((screen.getByLabelText(/Job Summary/) as HTMLTextAreaElement).value).toContain('Junior Frontend Developer');
     expect((screen.getByLabelText(/Responsibilities/) as HTMLTextAreaElement).value).toContain('Build responsive, accessible user interfaces');
     expect(screen.getByText('React')).toBeInTheDocument();
+  });
+
+  it('guesses the department from the title, keeps a value the user picked, and saves it', () => {
+    renderAt('/jds/new');
+    const dept = () => screen.getByLabelText('Department') as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText(/JD Title/), { target: { value: 'Senior Java Developer' } });
+    expect(dept().value).toBe('Engineering');
+    expect(screen.getByText('Suggested from the title. Change it if needed.')).toBeInTheDocument();
+    fireEvent.change(dept(), { target: { value: 'Platform' } });
+    fireEvent.change(screen.getByLabelText(/JD Title/), { target: { value: 'Growth Marketer' } });
+    expect(dept().value).toBe('Platform');
+    expect(screen.queryByText('Suggested from the title. Change it if needed.')).toBeNull();
   });
 
   it('saves the new requirement fields and critical skills', () => {

@@ -4,6 +4,7 @@ import type {
   Offer, Prompt, Stage, StageHistoryEntry, TaxonomyItem, User, Via, EmploymentType, WorkMode,
 } from '../domain/types';
 import { nextCampaignCode } from '../domain/campaigns';
+import { isPublished } from '../domain/jobOpenDate';
 import { SOURCE_CAREERS, SOURCE_CV_UPLOAD, SOURCE_MANUAL, SOURCE_REFERRAL, SOURCE_TALENT_POOL } from '../domain/sources';
 import { HANDOFF_TARGET } from '../domain/hiring';
 import { STAGES } from '../domain/stages';
@@ -211,7 +212,8 @@ function buildJobs(clock: Clock): Job[] {
     location: i % 2 ? 'Ho Chi Minh City' : 'Hanoi',
     employment: 'Full-time',
     stageSla: { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 3 },
-    openedAt: clock.daysAgo(90 - i * 10),
+    // Only published jobs carry an open date; job-5 still waits for approval.
+    ...(isPublished(status) ? { openedAt: clock.daysAgo(90 - i * 10) } : {}),
     hiringManager: i % 2 ? 'u-nam' : 'u-thu',
     ...JOB_EXTRAS[i],
     ...urgency(i, clock),
@@ -244,7 +246,7 @@ const JOB_EXTRAS: Array<Partial<Job>> = [
       { id: 'q-notice', label: 'What is your notice period?', type: 'text', required: false },
       { id: 'q-onsite', label: 'Can you work onsite 3 days a week?', type: 'yesno', required: false },
     ] },
-  { workplace: 'remote', headcount: 1, salaryMin: 3000, salaryMax: 4500, currency: 'USD', showSalary: false, collaborators: ['u-huy', 'u-tien'],
+  { workplace: 'remote', headcount: 1, salaryMin: 75 * MIL, salaryMax: 110 * MIL, currency: 'VND', showSalary: false, collaborators: ['u-huy', 'u-tien'],
     questions: [
       { id: 'q-lead', label: 'How many engineers have you led?', type: 'text', required: true },
       { id: 'q-english', label: 'Are you comfortable working in English daily?', type: 'yesno', required: true },
@@ -371,7 +373,7 @@ function buildCampaigns(clock: Clock): Campaign[] {
   }, 27);
   make({
     id: 'camp-3', name: 'Growth Marketing Referral', owner: 'u-chau',
-    goals: { targetApplicants: 15, budget: 1500, currency: 'USD' },
+    goals: { targetApplicants: 15, budget: 38_000_000, currency: 'VND' },
     start: day(70), end: day(10), status: 'completed', stats: { views: 410 },
   }, 72);
   make({

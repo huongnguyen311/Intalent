@@ -6,6 +6,7 @@ import { AppLayout } from '../../components/AppLayout';
 import { Field, TagField } from '../../components/TagField';
 import { NotFoundState } from '../../components/NotFoundState';
 import { toast } from '../../components/Toast';
+import { guessDepartment } from '../../domain/department';
 import { extractJd, jdRequirements } from '../../domain/jdExtract';
 import { CERT_OPTIONS, domainOptions, LANGUAGE_OPTIONS, skillOptions, suggestDomains, suggestMustHave, suggestNiceToHave, suggestSkills } from '../../domain/jdSuggest';
 import { generateJdFromTitle, rewriteJdStandard } from '../../domain/jdWriter';
@@ -36,7 +37,7 @@ export const isJobTitle = (text: string): boolean => {
 type Model = (typeof MODELS)[number];
 type Form = {
   title: string; client: string; skills: string[]; mustHave: string[]; niceToHave: string[];
-  seniority: string; minYears: string; english: string; availableFrom: string; domains: string[]; location: string; workingModel: Model;
+  seniority: string; minYears: string; english: string; availableFrom: string; domains: string[]; location: string; department: string; workingModel: Model;
   responsibilities: string; body: string;
   summary: string; aboutTeam: string; education: Education | ''; major: string;
   languages: string[]; certifications: string[]; otherRequirements: string; criticalSkills: string[];
@@ -56,6 +57,8 @@ function formOf(jd: Jd | undefined, today: string, taxonomy: TaxonomyItem[]): Fo
     // New JDs start where prod does: Senior, 5 years, Advanced English, Hybrid, available today.
     seniority: req ? req.seniority ?? '' : 'Senior', minYears: req ? str(req.years) : '5', english: req ? req.english ?? '' : 'Advanced',
     availableFrom: jd ? jd.availableFrom ?? '' : today, domains: jd?.domains ?? [], location: jd?.location ?? '',
+    // Older JDs have no department: start from the same guess a new JD gets, so saving fills it in.
+    department: jd ? jd.department ?? guessDepartment(jd.title, jd.domains) : '',
     workingModel: jd?.workingModel ?? 'Hybrid', responsibilities: duties(jd?.responsibilities, jd?.dailyTasks).join('\n'),
     body: jd?.body ?? '',
     summary: jd ? jd.summary ?? extractJd(jd.body).summary ?? '' : '', aboutTeam: jd?.aboutTeam ?? '',
@@ -68,7 +71,8 @@ function toInput(f: Form): JdInput {
   return {
     title: f.title.trim(), client: f.client.trim(), skills: f.skills, mustHave: f.mustHave, niceToHave: f.niceToHave, domains: f.domains,
     seniority: f.seniority || undefined, minYears: num(f.minYears), english: f.english || undefined,
-    availableFrom: f.availableFrom || undefined, location: f.location.trim() || undefined, workingModel: f.workingModel,
+    availableFrom: f.availableFrom || undefined, location: f.location.trim() || undefined,
+    department: f.department.trim() || undefined, workingModel: f.workingModel,
     // Daily tasks live in responsibilities; the careers page lists requirements from must-have, not a prose block.
     responsibilities: lines(f.responsibilities), body: f.body, skillsExperience: '',
     summary: f.summary.trim() || undefined, aboutTeam: f.aboutTeam.trim() || undefined, dailyTasks: [],
@@ -151,6 +155,18 @@ function Editor({ jd }: { jd?: Jd }) {
   const [review, setReview] = useState<string | null>(null);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setTouched(true); };
+  // The department follows the title as a guess until the user picks one themselves.
+  const [deptAuto, setDeptAuto] = useState(() => !jd?.department);
+  const setTitle = (title: string) => {
+    setForm((f) => ({ ...f, title, department: deptAuto ? guessDepartment(title, f.domains) || f.department : f.department }));
+    setTouched(true);
+  };
+  const setDepartment = (department: string) => { set('department', department); setDeptAuto(false); };
+  const allJobs = useStore((s) => s.jobs);
+  const departments = useMemo(
+    () => [...new Set([...allJobs.map((j) => j.department), ...jds.map((j) => j.department ?? '')].map((d) => d.trim()).filter(Boolean))].sort(),
+    [allJobs, jds],
+  );
   const options = (kind: 'seniority' | 'english', current: string) => {
     const labels = taxonomy.filter((x) => x.kind === kind && x.active).map((x) => x.label);
     return current && !labels.includes(current) ? [current, ...labels] : labels;
@@ -214,6 +230,7 @@ function Editor({ jd }: { jd?: Jd }) {
     setForm((f) => ({
       ...f,
       title: x.title || f.title, skills: x.skills.length ? x.skills : f.skills, domains: x.domains.length ? x.domains : f.domains,
+      department: deptAuto ? guessDepartment(x.title || f.title, x.domains.length ? x.domains : f.domains) || f.department : f.department,
       mustHave: x.mustHave?.length ? x.mustHave : f.mustHave, niceToHave: x.niceToHave?.length ? x.niceToHave : f.niceToHave,
       seniority: x.seniority ?? f.seniority, minYears: x.minYears !== undefined ? String(x.minYears) : f.minYears,
       english: x.english ?? f.english, workingModel: x.workingModel ?? f.workingModel,
@@ -447,7 +464,7 @@ function Editor({ jd }: { jd?: Jd }) {
           <Section n={1} id="basic" title={t('jds.sec.basic')} hint={t('jds.sec.basicHint')}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-6">
               <Field id="jd-title" label={t('jds.page.title')} required error={err('title')}>
-                <input id="jd-title" className={INPUT} value={form.title} placeholder={t('jds.page.titlePlaceholder')} onChange={(e) => set('title', e.target.value)} />
+                <input id="jd-title" className={INPUT} value={form.title} placeholder={t('jds.page.titlePlaceholder')} onChange={(e) => setTitle(e.target.value)} />
               </Field>
               <Field id="jd-client" label={t('jds.page.clientPlaceholder')}>
                 <input id="jd-client" list="jd-client-list" className={INPUT} value={form.client} placeholder={t('jds.page.clientHint')} onChange={(e) => set('client', e.target.value)} />
@@ -458,7 +475,12 @@ function Editor({ jd }: { jd?: Jd }) {
               </div>
             </div>
             {/* Where and when: working conditions on one row. */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-6">
+              <Field id="jd-department" label={t('jds.page.department')}>
+                <input id="jd-department" list="jd-department-list" className={INPUT} value={form.department} placeholder={t('jds.page.departmentPlaceholder')} onChange={(e) => setDepartment(e.target.value)} aria-describedby={deptAuto && form.department ? 'jd-department-hint' : undefined} />
+                <datalist id="jd-department-list">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+                {deptAuto && form.department && <p id="jd-department-hint" className="text-xs text-ink-muted">{t('jds.page.departmentHint')}</p>}
+              </Field>
               <Field id="jd-location" label={t('jds.page.location')}>
                 <input id="jd-location" className={INPUT} placeholder={t('jds.page.locationPlaceholder')} value={form.location} onChange={(e) => set('location', e.target.value)} />
               </Field>

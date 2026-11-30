@@ -1,3 +1,4 @@
+import { isPublished } from '../../domain/jobOpenDate';
 import type { Job } from '../../domain/types';
 import { actorOf, logAudit } from './audit';
 import type { DemoActions, Env, Get, Set } from './types';
@@ -29,7 +30,9 @@ export function jobActions(
     createJob(input) {
       const at = env.now();
       const job: Job = {
-        ...input, id: env.id('job'), title: input.title.trim(), openedAt: at, updatedAt: at,
+        ...input, id: env.id('job'), title: input.title.trim(), updatedAt: at,
+        // The open date is set when the job is published; drafts and jobs waiting for approval have none.
+        ...(isPublished(input.status) ? { openedAt: at } : {}),
         ...(input.status === 'pending_approval' ? { approval: { requestedBy: actorOf(get), requestedAt: at } } : {}),
       };
       set((s) => ({ jobs: [job, ...s.jobs] }));

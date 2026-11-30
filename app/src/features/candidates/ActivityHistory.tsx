@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { userName } from '../../domain/users';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
+import { useActivityDetail } from '../audit/useActivityDetail';
 
 const fmt = (iso: string) => {
   const d = new Date(iso);
@@ -13,6 +14,7 @@ export function ActivityHistory({ candidateId }: { candidateId: string }) {
   const t = useT();
   const activities = useStore((s) => s.activities);
   const users = useStore((s) => s.users);
+  const detailOf = useActivityDetail();
   const rows = useMemo(
     () =>
       activities
@@ -34,7 +36,7 @@ export function ActivityHistory({ candidateId }: { candidateId: string }) {
           {rows.map((a, i) => (
             <li key={`${a.at}-${i}`} className="pl-4 relative">
               <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full bg-primary/70" />
-              <p className="text-sm text-ink dark:text-white">{a.detail}</p>
+              <p className="text-sm text-ink dark:text-white">{detailOf(a)}</p>
               <p className="text-xs text-ink-muted">{userName(users, a.by) || a.by} · {fmt(a.at)}</p>
             </li>
           ))}

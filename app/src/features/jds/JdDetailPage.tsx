@@ -155,6 +155,7 @@ export function JdDetailPage() {
                       <Fact label={t('jd.experience')} value={req.years ? t('jd.yrs', { n: req.years }) : '—'} />
                       <Fact label={t('jd.english')} value={req.english ?? t('jd.none')} />
                       <Fact label={t('jd.employment')} value={t('jd.fullTime')} />
+                      {jd.department && <Fact label={t('jds.page.department')} value={jd.department} />}
                       {jd.location && <Fact label={t('jds.page.location')} value={jd.location} />}
                       {jd.workingModel && <Fact label={t('jds.page.model')} value={t(`jds.page.model.${jd.workingModel}`)} />}
                       <Fact label={t('jd.domain')} value={jd.domains.join(', ') || '—'} />

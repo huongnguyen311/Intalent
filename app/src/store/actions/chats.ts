@@ -1,6 +1,7 @@
 import { hasCriteria, parseQuery, searchCandidates } from '../../domain/scoring';
 import type { ChatMessage } from '../../domain/types';
 import { translate } from '../../i18n/translate';
+import { actorOf } from './audit';
 import type { DemoActions, Env, Get, Set } from './types';
 
 /** Stable 0..n-1 number from a string, so the same question always gets the same demo scores. */
@@ -30,9 +31,10 @@ export function chatActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'se
           ? translate(ui.lang, 'assistant.reply.found', { count: hits.length })
           : translate(ui.lang, 'assistant.reply.none');
       const messages: ChatMessage[] = [
-        { sessionId: id, role: 'user', text, at },
+        { sessionId: id, by: actorOf(get), role: 'user', text, at },
         {
           sessionId: id,
+          by: actorOf(get),
           role: 'assistant',
           text: reply,
           at,
@@ -46,7 +48,9 @@ export function chatActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'se
     },
 
     deleteChat(sessionId) {
-      set((s) => ({ chats: s.chats.filter((m) => m.sessionId !== sessionId) }));
+      // Only your own conversations: someone else's history is not yours to remove.
+      const me = actorOf(get);
+      set((s) => ({ chats: s.chats.filter((m) => m.sessionId !== sessionId || (m.by && m.by !== me)) }));
     },
   };
 }

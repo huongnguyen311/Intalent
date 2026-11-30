@@ -132,7 +132,7 @@ describe('UploadPage', () => {
     const { container } = renderPage(<UploadPage />);
     pick(container, [mk('Zzz_Qqq_Xx_CV.pdf'), mk('bad.exe')]);
     advance(5_000);
-    expect(screen.getByLabelText('1 added · 0 to review · 1 failed')).toBeInTheDocument();
+    expect(screen.getByLabelText('1 added · 0 merged · 0 to review · 1 failed')).toBeInTheDocument();
   });
 
   it('shows a completion banner with a link to the pool once the batch finishes', () => {
@@ -237,9 +237,9 @@ describe('sample queue on open', () => {
     expect(screen.getByText('Unsupported file type')).toBeInTheDocument();
     expect(screen.getByText('File exceeds 5 MB')).toBeInTheDocument();
     expect(screen.getByText('Could not extract the CV')).toBeInTheDocument();
-    expect(screen.getByText('Batch limit exceeded (max 10 files)')).toBeInTheDocument();
     expect(screen.getByText(`Possible duplicate of ${dup.name}`)).toBeInTheDocument();
-    expect(screen.getByLabelText('4 added · 1 to review · 4 failed')).toBeInTheDocument();
+    // The summary and the legend come from one tally: 3 added + 1 merged, not "4 added" next to "3 added".
+    expect(screen.getByLabelText('3 added · 1 merged · 1 to review · 3 failed')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'View profile' }).map((a) => a.getAttribute('href'))).toContain(`/candidates/${merged.id}`);
     // Opening the page writes nothing; merging the duplicate updates the existing profile only.
     expect(useStore.getState().candidates).toHaveLength(before);
@@ -248,17 +248,15 @@ describe('sample queue on open', () => {
     expect(useStore.getState().candidates).toHaveLength(before);
   });
 
-  it('retrying the over-limit file runs it through queued and parsing', () => {
-    renderShowcase(<UploadPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(screen.getByText(/Queued|Parsing/)).toBeInTheDocument();
-    advance(10_000);
-    expect(screen.getAllByText('Added to Talent Pool')).toHaveLength(4);
-  });
-
-  it('Ultra opens with samples but no batch-limit row', () => {
+  it('Standard and Bulk (Ultra) open on the same sample queue', () => {
+    const names = () => screen.getAllByTitle(/\.(pdf|docx|png)$/).map((el) => el.getAttribute('title'));
+    const standard = renderShowcase(<UploadPage />);
+    const std = { files: names(), summary: screen.getByLabelText(/added ·/).getAttribute('aria-label') };
+    standard.unmount();
     renderShowcase(<UltraUploadPage />);
-    expect(screen.getByText('Could not extract the CV')).toBeInTheDocument();
+    expect(names()).toEqual(std.files);
+    expect(std.files).toHaveLength(9);
+    expect(screen.getByLabelText(/added ·/).getAttribute('aria-label')).toBe(std.summary);
     expect(screen.queryByText(/Batch limit exceeded/)).toBeNull();
   });
 

@@ -1,5 +1,6 @@
+import { guessDepartment } from '../../domain/department';
 import { normalizeRole } from '../../domain/permissions';
-import type { Job, User } from '../../domain/types';
+import type { Education, Jd, Job, User, Workplace } from '../../domain/types';
 import { assignableUsers } from '../../domain/users';
 
 /** The Create / Edit Job wizard steps, in order. */
@@ -60,8 +61,28 @@ export function inferLevel(title: string): string {
   return '';
 }
 
+const WORKPLACE_OF: Record<NonNullable<Jd['workingModel']>, Workplace> = { Onsite: 'onsite', Hybrid: 'hybrid', Remote: 'remote' };
+
+/**
+ * Job fields a JD answers besides its post copy: department (the JD's own, else the latest job made from it, else
+ * guessed from the title), location, workplace, level and education. Pay is never taken from a JD (it has none).
+ */
+export function jobFieldsFromJd(jd: Jd, jobs: Pick<Job, 'jdId' | 'department'>[]): { department: string; location: string; workplace?: Workplace; level: string; education?: Education } {
+  // The JD's own department wins; older JDs without one fall back to the latest job made from it, then a guess.
+  const sameJd = jobs.find((j) => j.jdId === jd.id && j.department.trim());
+  const department = jd.department?.trim() || sameJd?.department || guessDepartment(jd.title, jd.domains);
+  return {
+    department,
+    location: jd.location?.trim() ?? '',
+    workplace: jd.workingModel ? WORKPLACE_OF[jd.workingModel] : undefined,
+    level: jd.seniority?.trim() || inferLevel(jd.title),
+    education: jd.education,
+  };
+}
+
+/** Days since the job was published; 0 while it is a draft or pending approval (no open date yet). */
 export const daysOpen = (job: Job, now = Date.now()): number =>
-  Math.max(0, Math.floor((now - new Date(job.openedAt).getTime()) / 86_400_000));
+  job.openedAt ? Math.max(0, Math.floor((now - new Date(job.openedAt).getTime()) / 86_400_000)) : 0;
 
 /** "5h ago" pieces for the Last Updated column; the caller translates `jobs.ago.<unit>`. */
 export function ago(iso: string, now = Date.now()): { unit: 'now' | 'm' | 'h' | 'd' | 'mo'; n: number } {

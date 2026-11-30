@@ -207,6 +207,8 @@ export interface Scorecard {
   scores: Record<string, number>;
   /** The criteria this card was scored on (built for the job and round); absent on older cards (SCORE_CRITERIA). */
   criteria?: ScoreCriterionDef[];
+  /** Core criteria the interviewer could not assess in this round (the note says why); they count as scored for submission. */
+  notAssessed?: string[];
   recommendation: Recommendation;
   note?: string;
 }
@@ -299,6 +301,10 @@ export interface SentEmail {
   candidateId: string;
   applicationId?: string;
   templateId?: string;
+  /** The interview round the email is about (invitations). */
+  interviewId?: string;
+  /** Sent by the system (on scheduling, a stage move, an application) rather than written in the composer. */
+  auto?: boolean;
   to: string;
   subject: string;
   body: string;
@@ -385,7 +391,8 @@ export interface Job {
   /** Set on every create/edit/status change; seeded jobs fall back to their latest activity. */
   updatedAt?: string;
   stageSla: Partial<Record<Stage, number>>;
-  openedAt: string;
+  /** Set when the job is first published (goes `open`); drafts and jobs pending approval have none. */
+  openedAt?: string;
   hiringManager: string;
   salaryMin?: number;
   salaryMax?: number;
@@ -488,6 +495,7 @@ export interface Note {
 export type ActivityType =
   | 'candidate_created'
   | 'candidate_merged'
+  | 'cv_parse_failed'
   | 'added_to_pipeline'
   | 'stage_changed'
   | 'note_added'
@@ -499,6 +507,7 @@ export type ActivityType =
   | 'scorecard_submitted'
   | 'offer_updated'
   | 'handed_off'
+  | 'handoff_revoked'
   | 'candidate_self_update'
   | 'suggestion_reviewed'
   | 'ai_evaluated'
@@ -516,7 +525,18 @@ export type ActivityType =
   | 'user_joined'
   | 'user_role_changed'
   | 'user_status_changed'
-  | 'settings_updated';
+  | 'settings_updated'
+  | 'candidate_updated'
+  | 'candidate_dnh_changed'
+  | 'matching_exported'
+  | 'jd_created'
+  | 'jd_updated'
+  | 'jd_deleted'
+  | 'campaign_created'
+  | 'campaign_updated'
+  | 'campaign_status_changed'
+  | 'taxonomy_changed'
+  | 'config_updated';
 
 export interface Activity {
   type: ActivityType;
@@ -528,6 +548,10 @@ export interface Activity {
   detail: string;
   /** User the event is about (user_* events). */
   userId?: string;
+  /** JD the event is about (jd_* events, matching_exported). */
+  jdId?: string;
+  /** Campaign the event is about (campaign_* events). */
+  campaignId?: string;
   /** owner_transferred only: previous and new CV owner (user ids; the fixture may hold display names). */
   from?: string;
   to?: string;
@@ -569,6 +593,8 @@ export interface Jd {
   /** ISO date the hire should start. */
   availableFrom?: string;
   location?: string;
+  /** Hiring department; pre-filled with a guess from the title, editable. Jobs made from the JD inherit it. */
+  department?: string;
   workingModel?: 'Onsite' | 'Hybrid' | 'Remote';
   /** One item per line in the editor. */
   responsibilities?: string[];
@@ -616,6 +642,8 @@ export interface ChatResult {
 }
 
 export interface ChatMessage {
+  /** Who asked: a conversation is private to them. Absent on demo history, which everyone sees. */
+  by?: string;
   /** Messages sharing a sessionId form one conversation in the history sidebar. */
   sessionId: string;
   role: 'user' | 'assistant';
@@ -759,7 +787,7 @@ export interface JdInput extends JdDetails {
 }
 
 /** Optional structured fields shared by Jd and JdInput. */
-export type JdDetails = Pick<Jd, 'niceToHave' | 'seniority' | 'minYears' | 'english' | 'availableFrom' | 'location' | 'workingModel' | 'responsibilities' | 'summary' | 'aboutTeam' | 'dailyTasks' | 'education' | 'major' | 'languages' | 'certifications' | 'otherRequirements' | 'criticalSkills'>;
+export type JdDetails = Pick<Jd, 'niceToHave' | 'seniority' | 'minYears' | 'english' | 'availableFrom' | 'location' | 'department' | 'workingModel' | 'responsibilities' | 'summary' | 'aboutTeam' | 'dailyTasks' | 'education' | 'major' | 'languages' | 'certifications' | 'otherRequirements' | 'criticalSkills'>;
 
 export type JdPatch = Partial<Omit<JdInput, 'status'>>;
 

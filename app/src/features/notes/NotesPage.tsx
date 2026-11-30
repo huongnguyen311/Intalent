@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
 import { toast } from '../../components/Toast';
 import { userName } from '../../domain/users';
+import { useShowNew } from '../../hooks';
 import { useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
@@ -101,10 +102,11 @@ export function NotesPanel({ addOpen: ctrlOpen, onAddClose }: PanelProps) {
 
 export function NotesPage() {
   const t = useT();
+  const showNew = useShowNew();
   const [addOpen, setAddOpen] = useState(false);
   return (
     <AppLayout
-      title={t('notes.title')}
+      title={t(showNew ? 'nav.contactNotes' : 'notes.title')}
       subtitle={t('notes.subtitle')}
       actions={
         <button onClick={() => setAddOpen(true)} className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm transition-colors">

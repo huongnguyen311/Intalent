@@ -70,11 +70,27 @@ export function addCriterion(list: ScoreCriterionDef[], group: ScoreCriterionDef
   return [...list.slice(0, at), def, ...list.slice(at)];
 }
 
-/** Drops a criterion, except the last core competency: a card with none could not be compared with the others. */
-export function removeCriterion(list: ScoreCriterionDef[], key: string): ScoreCriterionDef[] {
+/**
+ * The core competencies the job family and round require (the suggested ones). They are locked on the card:
+ * the interviewer scores them and cannot take them off, so required criteria never vanish before submission.
+ */
+export const lockedKeys = (template: Pick<ScorecardTemplate, 'criteria'>): Set<string> =>
+  new Set(template.criteria.filter(isRequired).map((c) => c.key));
+
+/**
+ * Drops a criterion. JD skills and criteria the interviewer added can go; a locked core competency cannot,
+ * nor the last core competency (a card with none could not be compared with the others).
+ */
+export function removeCriterion(list: ScoreCriterionDef[], key: string, locked: ReadonlySet<string> = new Set()): ScoreCriterionDef[] {
   const target = list.find((c) => c.key === key);
-  if (!target || (isRequired(target) && list.filter(isRequired).length === 1)) return list;
+  if (!target || locked.has(key) || (isRequired(target) && list.filter(isRequired).length === 1)) return list;
   return list.filter((c) => c.key !== key);
+}
+
+/** Locked competencies missing from a card (e.g. dropped before the lock existed) are put back at the end of the core group. */
+export function withLocked(list: ScoreCriterionDef[], template: Pick<ScorecardTemplate, 'criteria'>): ScoreCriterionDef[] {
+  return template.criteria.filter((c) => isRequired(c) && !list.some((x) => x.key === c.key))
+    .reduce((acc, c) => addCriterion(acc, 'core', '', c.key), list);
 }
 
 /** Criteria a card was scored on: its own copy, or the four fixed ones of cards saved before templates. */
@@ -82,10 +98,13 @@ export function criteriaOf(card: Pick<Scorecard, 'criteria'>): ScoreCriterionDef
   return card.criteria ?? SCORE_CRITERIA.map((key) => ({ key, group: 'core' as const }));
 }
 
-/** At least one core competency, every required criterion scored 1–5, every optional one either unscored or 1–5. */
-export function validScores(scores: Record<string, number>, criteria: ScoreCriterionDef[]): boolean {
+/** At least one core competency scored 1–5, every other required criterion scored 1–5 or marked not assessed, every optional one either unscored or 1–5. */
+export function validScores(scores: Record<string, number>, criteria: ScoreCriterionDef[], notAssessed: readonly string[] = []): boolean {
   const ok = (n: number) => Number.isInteger(n) && n >= 1 && n <= 5;
-  return criteria.some(isRequired) && criteria.every((c) => (isRequired(c) ? ok(scores[c.key]) : !scores[c.key] || ok(scores[c.key])));
+  const skipped = (c: ScoreCriterionDef) => isRequired(c) && notAssessed.includes(c.key) && !scores[c.key];
+  const core = criteria.filter(isRequired);
+  // At least one core competency is really scored, so cards stay comparable.
+  return core.length > 0 && core.some((c) => ok(scores[c.key])) && criteria.every((c) => (skipped(c) ? true : isRequired(c) ? ok(scores[c.key]) : !scores[c.key] || ok(scores[c.key])));
 }
 
 /** Average over the criteria actually scored, one decimal. */

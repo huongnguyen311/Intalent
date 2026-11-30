@@ -1,7 +1,8 @@
 import { FORWARD_STAGES, isClosedOut, isEnded } from '../../domain/stages';
 import { HANDOFF_TARGET, interviewTime, isLocked, offerFinal } from '../../domain/hiring';
 import type { Activity, Application, Interview, Offer, Scorecard, SentEmail } from '../../domain/types';
-import { criteriaOf, validScores } from '../../domain/scorecard';
+import { stageEnabled } from '../../domain/pipelineConfig';
+import { criteriaOf, lockedKeys, templateFor, validScores } from '../../domain/scorecard';
 import type { DemoActions, Env, Get, Set } from './types';
 
 type Keys =
@@ -12,7 +13,8 @@ type Keys =
   | 'saveOffer'
   | 'markOfferSent'
   | 'respondOffer'
-  | 'handOff';
+  | 'handOff'
+  | 'revokeHandoff';
 
 /** Interviews, scorecards, offers, the (simulated) email log and the hand-off to the onboarding tool. */
 export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, Keys> {
@@ -32,6 +34,9 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
   const advanceTo = (appId: string, to: 'interview' | 'offer' | 'hired', by: string, note: string) => {
     const order: string[] = FORWARD_STAGES;
     const app = findApp(appId);
+    // Like an automation, never into a column this job has removed (Hired is always there).
+    const job = app && get().jobs.find((j) => j.id === app.jobId);
+    if (job && !stageEnabled(job, to)) return;
     if (app && order.includes(app.stage) && order.indexOf(app.stage) < order.indexOf(to)) get().moveStage(appId, to, by, undefined, note);
   };
 
@@ -45,6 +50,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
         candidateId: candidate.id,
         ...(input.applicationId ? { applicationId: input.applicationId } : {}),
         ...(input.templateId ? { templateId: input.templateId } : {}),
+        ...(input.interviewId ? { interviewId: input.interviewId } : {}),
+        ...(input.auto ? { auto: true } : {}),
         to,
         subject: input.subject.trim(),
         body: input.body,
@@ -60,7 +67,7 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       return email;
     },
 
-    scheduleInterview(appId, input, by) {
+    scheduleInterview(appId, input, by, opts) {
       const app = findApp(appId);
       if (!app || isLocked(app) || isEnded(app.stage)) return null;
       if (!input.round.trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.at) || input.interviewers.length === 0) return null;
@@ -72,7 +79,7 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       patchApp(appId, (a) => ({ ...a, interviews: [...(a.interviews ?? []), interview] }), {
         type: 'interview_scheduled', by, detail: `${interview.round} scheduled for ${interviewTime(interview.at)}`,
       });
-      advanceTo(appId, 'interview', by, `${interview.round}: ${interviewTime(interview.at)}`);
+      if (opts?.advance !== false) advanceTo(appId, 'interview', by, `${interview.round}: ${interviewTime(interview.at)}`);
       return interview;
     },
 
@@ -90,10 +97,19 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       const app = findApp(appId);
       const iv = app?.interviews?.find((i) => i.id === interviewId);
       if (!app || !iv || isLocked(app) || iv.status === 'cancelled') return false;
-      if (!validScores(input.scores, criteriaOf(input))) return false;
+      const na = input.notAssessed ?? [];
+      if (!validScores(input.scores, criteriaOf(input), na)) return false;
+      // Skipping a criterion needs the reason in the note.
+      if (na.length > 0 && !input.note?.trim()) return false;
+      // A card built on the round's template must keep every locked core competency (they cannot be removed).
+      if (input.criteria) {
+        const job = get().jobs.find((j) => j.id === app.jobId);
+        const keys = new Set(input.criteria.map((c) => c.key));
+        if ([...lockedKeys(templateFor(iv, job, get().jds))].some((k) => !keys.has(k))) return false;
+      }
       // Unscored skills are dropped so the average only counts what was assessed.
       const scores = Object.fromEntries(Object.entries(input.scores).filter(([, n]) => n > 0));
-      const card: Scorecard = { ...input, scores, note: input.note?.trim() || undefined, by, at: env.now() };
+      const card: Scorecard = { ...input, scores, ...(na.length ? { notAssessed: na } : { notAssessed: undefined }), note: input.note?.trim() || undefined, by, at: env.now() };
       const cards = iv.scorecards.some((c) => c.by === by) ? iv.scorecards.map((c) => (c.by === by ? card : c)) : [...iv.scorecards, card];
       patchApp(
         appId,
@@ -148,10 +164,24 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
 
     handOff(appId, by) {
       const app = findApp(appId);
-      if (!app || app.stage !== 'hired' || isLocked(app)) return false;
+      // The HRM needs the agreed salary and start date: no hand-off without an accepted offer.
+      if (!app || app.stage !== 'hired' || isLocked(app) || app.offer?.status !== 'accepted') return false;
       patchApp(appId, (a) => ({ ...a, handoff: { at: env.now(), by, target: HANDOFF_TARGET } }), {
         type: 'handed_off', by, detail: `Handed off to ${HANDOFF_TARGET}`,
       });
+      return true;
+    },
+
+    revokeHandoff(appId, by, reason) {
+      const app = findApp(appId);
+      const why = reason.trim();
+      if (!app?.handoff || !why) return false;
+      const { handoff, ...rest } = app;
+      const at = env.now();
+      set((s) => ({
+        applications: s.applications.map((a) => (a.id === appId ? rest : a)),
+        activities: [...s.activities, { type: 'handoff_revoked', by, at, candidateId: app.candidateId, applicationId: app.id, jobId: app.jobId, detail: `Hand-off to ${handoff.target} revoked: ${why}` }],
+      }));
       return true;
     },
   };

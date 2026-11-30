@@ -65,6 +65,16 @@ describe('chat actions', () => {
     expect(s.getState().chats).toHaveLength(4);
   });
 
+  it('keeps conversations private to their owner', () => {
+    const s = setup();
+    s.setState({ chats: [] });
+    const id = s.getState().sendChat(null, 'senior React');
+    expect(s.getState().chats.every((m) => !!m.by)).toBe(true);
+    s.setState((st) => ({ chats: st.chats.map((m) => ({ ...m, by: 'someone-else' })) }));
+    s.getState().deleteChat(id); // not mine: stays
+    expect(s.getState().chats.length).toBeGreaterThan(0);
+  });
+
   it('answers a query without criteria with a hint and no results', () => {
     const s = setup();
     s.setState({ chats: [] });

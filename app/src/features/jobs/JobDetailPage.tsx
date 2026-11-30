@@ -74,7 +74,7 @@ export function JobDetailPage() {
                 <h1 className="ty-title text-[22px] font-bold tracking-tight text-ink dark:text-white mb-1">{job.title}</h1>
                 <p className="text-ink-muted text-sm flex items-center gap-3 flex-wrap">
                   <span>{t('jobs.detail.meta', { department: job.department, location: job.location, level: job.level })}</span>
-                  <span>• {t('jobs.detail.opened', { date: fullDate(job.openedAt) })}</span>
+                  <span>• {job.openedAt ? t('jobs.detail.opened', { date: fullDate(job.openedAt) }) : t('jobs.detail.notPublished')}</span>
                 </p>
               </div>
             </div>

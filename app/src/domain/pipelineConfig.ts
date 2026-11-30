@@ -24,14 +24,21 @@ const showsWithdrawn = (job: PipelineJob) => !!job.pipeline?.includes('withdrawn
 
 /**
  * Columns a job's board shows, in its order: New, its middle columns, Hired, Rejected (and Withdrawn when on).
- * A removed column that still holds applications stays (before Hired) so no card disappears.
+ * A removed column that still holds applications stays so no card disappears, placed where it falls in the
+ * standard flow (right after the last column that comes before it; AI Screening therefore sits next to New).
  */
 export function jobStages(job: PipelineJob, apps: Pick<Application, 'stage'>[] = []): Stage[] {
   const used = new Set(apps.map((a) => a.stage));
-  const mid = middleStages(job);
+  const mid = [...middleStages(job)];
   const stranded = STAGES.filter((s) => OPTIONAL_STAGES.includes(s) && !mid.includes(s) && used.has(s));
+  for (const s of stranded) {
+    const rank = STAGES.indexOf(s);
+    let at = 0;
+    mid.forEach((m, i) => { if (STAGES.indexOf(m) < rank) at = i + 1; });
+    mid.splice(at, 0, s);
+  }
   const end = [...FIXED_END, ...(showsWithdrawn(job) || used.has('withdrawn') ? (['withdrawn'] as Stage[]) : [])];
-  return [...FIXED_START, ...mid, ...stranded, ...end];
+  return [...FIXED_START, ...mid, ...end];
 }
 
 /** True when this job runs the stage (an automation never moves a card into a removed column). */

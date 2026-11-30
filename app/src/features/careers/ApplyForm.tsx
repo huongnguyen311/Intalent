@@ -168,7 +168,8 @@ export function ApplyForm() {
         </Field>
         {questions.map((q) => {
           const id = `ap-q-${q.id}`;
-          const label = `${q.label}${q.required ? ' *' : ''}`;
+          // Optional questions say so, so a blank answer does not look like a missed field.
+          const label = `${q.label}${q.required ? ' *' : ` ${t('careers.apply.optionalMark')}`}`;
           const error = answerErrors.includes(q.id) ? t('careers.apply.err.answer') : undefined;
           return q.type === 'yesno' ? (
             <fieldset key={q.id} className="space-y-1.5">

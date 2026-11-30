@@ -1,5 +1,6 @@
 import type { Candidate, TaxonomyItem } from '../../domain/types';
 import type { DemoActions, Env, Get, Set } from './types';
+import { logAudit } from './audit';
 
 const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -22,6 +23,7 @@ export function taxonomyActions(
       if (get().taxonomy.some((t) => t.kind === kind && sameLabel(t.label, clean))) return { ok: false, reason: 'duplicate' };
       const item: TaxonomyItem = { id: env.id('tax'), kind, label: clean, active: true, usage: 0, updatedAt: env.now() };
       set((s) => ({ taxonomy: [...s.taxonomy, item] }));
+      logAudit(set, get, item.updatedAt, { type: 'taxonomy_changed', detail: `${kind}: added "${clean}"` });
       return { ok: true, item };
     },
 
@@ -38,13 +40,16 @@ export function taxonomyActions(
         taxonomy: s.taxonomy.map((t) => (t.id === id ? updated : t)),
         candidates: s.candidates.map((c) => relabel(item.kind, item.label, clean, c)),
       }));
+      if (item.label !== clean) logAudit(set, get, updated.updatedAt, { type: 'taxonomy_changed', detail: `${item.kind}: renamed "${item.label}" → "${clean}"` });
       return { ok: true, item: updated };
     },
 
     setTaxonomyActive(id, active) {
-      if (!get().taxonomy.some((t) => t.id === id)) return false;
+      const item = get().taxonomy.find((t) => t.id === id);
+      if (!item) return false;
       const updatedAt = env.now();
       set((s) => ({ taxonomy: s.taxonomy.map((t) => (t.id === id ? { ...t, active, updatedAt } : t)) }));
+      if (item.active !== active) logAudit(set, get, updatedAt, { type: 'taxonomy_changed', detail: `${item.kind}: "${item.label}" ${active ? 'activated' : 'deactivated'}` });
       return true;
     },
   };

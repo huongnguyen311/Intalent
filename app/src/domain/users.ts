@@ -12,3 +12,6 @@ export { ROLES, type Role } from './permissions';
 
 /** Who can own a CV: active staff, not candidate accounts. */
 export const assignableUsers = (users: User[]): User[] => users.filter((u) => u.status === 'Active' && u.role !== 'Candidate');
+
+/** Idle time before a session ends and the user must sign in again (shown read-only in System Config). */
+export const SESSION_IDLE = { staffHours: 8, candidateDays: 7 } as const;

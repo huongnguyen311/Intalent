@@ -1,10 +1,39 @@
 import { normalizeEmail, normalizePhone } from '../../domain/normalize';
-import type { Activity, Candidate, CvVersion, ProfileSuggestion, User } from '../../domain/types';
+import type { Activity, Candidate, CvVersion, DemoState, ProfileSuggestion, User } from '../../domain/types';
 import type { DemoActions, Env, Get, Set } from './types';
 
 type Keys = 'candidateSignIn' | 'selfUpdate' | 'uploadCvVersion' | 'suggestChange' | 'reviewSuggestion';
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Who an email or phone number signs in as, without changing anything: the linked active login, or the profile
+ * a first sign-in would create a login for. Null when nobody matches (or the login is deactivated).
+ * The sign-in page checks this before it sends the one-time code.
+ */
+export function findCandidateLogin(
+  state: Pick<DemoState, 'candidates' | 'users'>,
+  id: string,
+): { user: User; candidate?: undefined } | { user?: undefined; candidate: Candidate } | null {
+  // Email, or the phone number for people who applied with a phone only.
+  const byPhone = !id.includes('@');
+  const key = byPhone ? normalizePhone(id) : normalizeEmail(id);
+  if (!key) return null;
+  const candidate = state.candidates.find((c) => (byPhone ? !!c.phone && normalizePhone(c.phone) === key : normalizeEmail(c.email) === key));
+  const linked = state.users.find((u) => u.candidateId && (byPhone ? u.candidateId === candidate?.id : normalizeEmail(u.email) === key));
+  if (linked) return linked.status === 'Active' ? { user: linked } : null;
+  return candidate ? { candidate } : null;
+}
+
+/** Why a sign-in id does not work: a deactivated account differs from an unknown one. */
+export function candidateLoginIssue(state: Pick<DemoState, 'candidates' | 'users'>, id: string): 'inactive' | 'unknown' | null {
+  if (findCandidateLogin(state, id)) return null;
+  const byPhone = !id.includes('@');
+  const key = byPhone ? normalizePhone(id) : normalizeEmail(id);
+  const candidate = key ? state.candidates.find((c) => (byPhone ? !!c.phone && normalizePhone(c.phone) === key : normalizeEmail(c.email) === key)) : undefined;
+  const linked = state.users.find((u) => u.candidateId && (byPhone ? u.candidateId === candidate?.id : normalizeEmail(u.email) === key));
+  return linked ? 'inactive' : 'unknown';
+}
 
 /** Candidate self-service: sign-in by email, direct contact edits, CV uploads, and HR review of proposed changes. */
 export function selfServiceActions(set: Set, get: Get, env: Env): Pick<DemoActions, Keys> {
@@ -15,14 +44,10 @@ export function selfServiceActions(set: Set, get: Get, env: Env): Pick<DemoActio
 
   return {
     candidateSignIn(email) {
-      // Email, or the phone number for people who applied with a phone only.
-      const byPhone = !email.includes('@');
-      const key = byPhone ? normalizePhone(email) : normalizeEmail(email);
-      if (!key) return null;
-      const candidate = get().candidates.find((c) => (byPhone ? !!c.phone && normalizePhone(c.phone) === key : normalizeEmail(c.email) === key));
-      const linked = get().users.find((u) => u.candidateId && (byPhone ? u.candidateId === candidate?.id : normalizeEmail(u.email) === key));
-      if (linked) return linked.status === 'Active' ? linked : null;
-      if (!candidate) return null;
+      const found = findCandidateLogin(get(), email);
+      if (!found) return null;
+      if (found.user) return found.user;
+      const { candidate } = found;
       // First sign-in creates the account and ties it to the existing profile (never a second profile).
       const user: User = {
         id: env.id('u-cand'), name: candidate.name, email: candidate.email, role: 'Candidate', status: 'Active',
@@ -39,7 +64,8 @@ export function selfServiceActions(set: Set, get: Get, env: Env): Pick<DemoActio
         Object.entries(patch).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
       ) as typeof patch;
       if (clean.email !== undefined && !clean.email && !(clean.phone ?? before.phone)) return { ok: false, reason: 'no_contact' };
-      const r = get().updateCandidate(candidateId, clean, by);
+      // Logged below as candidate_self_update instead of the generic edit event.
+      const r = get().updateCandidate(candidateId, clean, by, { audit: false });
       if (!r.ok) return r;
       const changed = (Object.keys(clean) as Array<keyof typeof clean>).filter((k) => before[k] !== r.candidate[k]);
       if (changed.length === 0) return r;

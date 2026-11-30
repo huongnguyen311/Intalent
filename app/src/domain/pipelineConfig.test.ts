@@ -17,6 +17,10 @@ describe('jobStages', () => {
     expect(jobStages({ pipeline: ['interview', 'withdrawn'] })).toEqual(['new', 'interview', 'hired', 'rejected', 'withdrawn']);
     expect(jobStages({}, [{ stage: 'withdrawn' }])).toContain('withdrawn');
   });
+  it('an occupied column the job does not run sits where it falls in the flow (AI Screening right after New)', () => {
+    expect(jobStages({}, [{ stage: 'ai_screening' }])).toEqual(['new', 'ai_screening', 'screening', 'interview', 'final_interview', 'offer', 'hired', 'rejected']);
+    expect(jobStages({}, [{ stage: 'assessment' }, { stage: 'ai_screening' }])).toEqual(['new', 'ai_screening', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired', 'rejected']);
+  });
   it('names: the job name wins, else the standard label', () => {
     expect(jobStageLabel({ stageNames: { custom_1: 'Phone call' } }, 'custom_1', 'en')).toBe('Phone call');
     expect(jobStageLabel({}, 'interview', 'en')).toBe('1st Interview');

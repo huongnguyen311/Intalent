@@ -103,6 +103,11 @@ export function Funnel({ funnel }: { funnel: DashboardMetrics['recruitment']['fu
           </div>
         )}
       </dl>
+      {/* Why these numbers differ from the pipeline columns (Hired 6 here vs 1 card in Hired): say how they are counted. */}
+      <p data-testid="funnel-basis" className={`mt-3 flex items-start gap-1.5 ${CAPTION}`}>
+        <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-4">info</span>
+        <span>{t('dashboard.funnelBasis')}</span>
+      </p>
 
       {/* Wide, up to MAX_BARS stages: the funnel shape, one tier per stage. */}
       {bars && (

@@ -1,10 +1,11 @@
 import { DOMAINS, ENGLISH, FIRST_NAMES, LAST_NAMES, MIDDLE_NAMES, SENIORITY, SKILLS, TITLES } from '../data/names';
 import type { Rng } from '../data/seed';
 import { PARSE_FIELDS, type CandidateInput, type ParseField, type ParseResult } from './types';
+import { isLowConfidence } from './parseConfidence';
+
+export { KEY_CONFIDENCE, KEY_PARSE_FIELDS, OTHER_CONFIDENCE, confidenceThreshold, isLowConfidence } from './parseConfidence';
 
 export const PARSE_MODEL = 'intalent-parse-v1';
-/** Fields below this confidence are flagged for HR to check. */
-export const LOW_CONFIDENCE = 0.7;
 
 export interface UploadLimits {
   /** Accepted file extensions, lower-case, without the dot. */
@@ -136,8 +137,8 @@ export function parseReport(fileName: string, input: CandidateInput, at: string)
   return { model: PARSE_MODEL, at, confidence, missing };
 }
 
-/** Fields HR should check: low confidence first, then missing. */
+/** Fields HR should check: low confidence first (key fields < 0.7, others < 0.6), then missing. */
 export function fieldsToCheck(parse: ParseResult): { low: ParseField[]; missing: ParseField[] } {
-  const low = PARSE_FIELDS.filter((f) => (parse.confidence[f] ?? 1) < LOW_CONFIDENCE);
+  const low = PARSE_FIELDS.filter((f) => isLowConfidence(f, parse.confidence[f]));
   return { low, missing: parse.missing };
 }

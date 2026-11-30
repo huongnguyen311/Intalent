@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeed } from '../data/seed';
 import type { Candidate } from './types';
-import { parseQuery, scoreCandidate, searchCandidates } from './scoring';
+import { parseQuery, roleFit, scoreCandidate, searchCandidates } from './scoring';
 
 const base: Candidate = {
   id: 'c', name: 'Test Person', title: 'Frontend Developer', email: 't@example.com', phone: '', seniority: 'Senior',
@@ -60,12 +60,12 @@ describe('parseQuery', () => {
   const taxonomy = buildSeed().taxonomy;
 
   it('reads "senior .Net, tiếng Anh tốt"', () => {
-    expect(parseQuery('senior .Net, tiếng Anh tốt', taxonomy)).toEqual({ stack: ['.NET'], seniority: 'Senior', english: 'Advanced' });
+    expect(parseQuery('senior .Net, tiếng Anh tốt', taxonomy)).toEqual({ stack: ['.NET'], primary: '.NET', seniority: 'Senior', english: 'Advanced' });
   });
 
   it('reads English words, years and domains', () => {
     const q = parseQuery('Looking for a junior React and TypeScript dev, 3 years, healthcare, good English', taxonomy);
-    expect(q).toEqual({ stack: ['React', 'TypeScript'], seniority: 'Junior', years: 3, domains: ['Healthcare'], english: 'Advanced' });
+    expect(q).toEqual({ stack: ['React', 'TypeScript'], primary: 'React', seniority: 'Junior', years: 3, domains: ['Healthcare'], english: 'Advanced' });
   });
 
   it('expands a role keyword and returns no criteria for chit-chat', () => {
@@ -83,5 +83,28 @@ describe('searchCandidates', () => {
     ];
     const out = searchCandidates(cands, { stack: ['React', 'TypeScript'] });
     expect(out.map((r) => r.candidate.id)).toEqual(['b', 'a']);
+  });
+
+  it('"Senior React với tiếng Anh tốt": off-role profiles listing React fall out, the main skill is required', () => {
+    const taxonomy = buildSeed().taxonomy;
+    const q = parseQuery('Senior React với tiếng Anh tốt', taxonomy);
+    expect(q.primary).toBe('React');
+    const cands = [
+      { ...base, id: 'ba', title: 'Business Analyst', skills: ['Salesforce', 'React', 'Figma'] },
+      { ...base, id: 'fe', title: 'Senior Frontend Engineer', skills: ['React', 'TypeScript'] },
+      { ...base, id: 'lead', title: 'Tech Lead', skills: ['ReactJS', 'Node.js'] },
+      { ...base, id: 'be', title: 'Backend Developer', skills: ['Node.js', 'Java'] },
+    ];
+    const out = searchCandidates(cands, q);
+    expect(out.map((h) => h.candidate.id)).toEqual(['fe', 'lead']);
+    // A role word alone keeps the any-of-the-bundle rule.
+    expect(searchCandidates(cands, parseQuery('Frontend developer', taxonomy)).map((h) => h.candidate.id)).toContain('fe');
+  });
+
+  it('the seeded pool answers "Senior React với tiếng Anh tốt" with engineering roles only', () => {
+    const s = buildSeed();
+    const hits = searchCandidates(s.candidates, parseQuery('Senior React với tiếng Anh tốt', s.taxonomy));
+    expect(hits.length).toBeGreaterThan(3);
+    for (const h of hits) expect(roleFit(h.candidate.title, ['React'])).toBeGreaterThanOrEqual(0.85);
   });
 });

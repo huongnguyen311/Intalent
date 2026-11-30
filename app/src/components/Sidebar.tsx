@@ -69,7 +69,8 @@ const GROUPS: Group[] = [
     title: 'nav.group.talentPool',
     items: [
       { to: '/pool-overview', icon: 'insights', label: 'nav.poolOverview', perm: 'pool' },
-      { ...POOL, also: ['/notes'], perm: 'pool' },
+      { ...POOL, perm: 'pool' },
+      { to: '/notes', icon: 'sticky_note_2', label: 'nav.contactNotes', perm: 'pool' },
       { ...UPLOAD, label: 'nav.uploadCv', also: ['/upload-ultra'], perm: 'pool' },
       { ...SEARCH, perm: 'pool' },
     ],

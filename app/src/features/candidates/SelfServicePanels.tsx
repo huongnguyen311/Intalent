@@ -1,5 +1,5 @@
 import { toast } from '../../components/Toast';
-import { fieldsToCheck, LOW_CONFIDENCE } from '../../domain/parseCv';
+import { fieldsToCheck, isLowConfidence } from '../../domain/parseCv';
 import { PARSE_FIELDS, type Candidate, type ProfileSuggestion } from '../../domain/types';
 import { userName } from '../../domain/users';
 import { useT } from '../../i18n/i18n';
@@ -94,7 +94,7 @@ export function ParseReview({ candidate }: { candidate: Candidate }) {
       <div className="flex flex-wrap gap-1.5">
         {PARSE_FIELDS.filter((f) => parse.confidence[f] !== undefined).map((f) => {
           const c = parse.confidence[f]!;
-          const weak = c < LOW_CONFIDENCE;
+          const weak = isLowConfidence(f, c);
           return (
             <span key={f} title={t('parse.confidence')} className={`${chip} ${weak ? 'bg-amber-100 text-amber-800' : 'bg-white dark:bg-white/5 text-slate-600 dark:text-gray-300 border border-gray-100 dark:border-white/10'}`}>
               {t(`parse.field.${f}`)} {Math.round(c * 100)}%

@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { sortByAiScore } from '../../domain/aiEvaluation';
 import { filterApplications, type ApplicationQuery } from '../../domain/pipelineFilter';
+import { columnSla } from '../../domain/pipeline';
 import { STAGES } from '../../domain/stages';
 import { jobStages } from '../../domain/pipelineConfig';
 import type { Application, Job, Stage } from '../../domain/types';
@@ -124,6 +125,13 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
 
   const { move, moveMany, dialog } = useStageMove();
   const stages = useJobStages();
+  // Column header SLA line: from every application in scope (a filter never changes it); on "All jobs" only
+  // the jobs that run the column count towards its SLA range.
+  const slaOf = useMemo(() => {
+    const scoped = [...jobById.values()];
+    const cols = new Map(scoped.map((j) => [j.id, jobStages(j, jobApps.filter((a) => a.jobId === j.id))]));
+    return new Map(stages.map((s) => [s, columnSla(jobApps, scoped.filter((j) => cols.get(j.id)!.includes(s)), s)]));
+  }, [jobById, jobApps, stages]);
   // Only cards still on screen count as selected (a filter or a move can hide them).
   const selected = useMemo(() => new Set(apps.filter((a) => picked.has(a.id)).map((a) => a.id)), [apps, picked]);
   const select = (ids: string[], on: boolean) =>
@@ -141,7 +149,7 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
   const bulkStages = stages.filter((s) =>
     [...selected].some((id) => {
       const a = jobApps.find((x) => x.id === id);
-      return !!a && a.stage !== s && canMoveTo(user, a, s, jobStages(jobOf(a)));
+      return !!a && a.stage !== s && canMoveTo(user, a, s, jobStages(jobOf(a), jobApps.filter((x) => x.jobId === a.jobId)));
     }),
   );
 
@@ -228,6 +236,7 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
               onMove={moveTo}
               selected={selected}
               onSelect={select}
+              sla={slaOf.get(stage)}
             />
           ))}
           {onConfigure && (

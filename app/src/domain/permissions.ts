@@ -39,6 +39,7 @@ export type Perm =
   | 'offer.view'
   | 'offer.manage'
   | 'handoff'
+  | 'handoff.revoke' // Take a hire back from the HRM hand-off (Leads and Super Admin)
   | 'privacy' // Anonymize candidates, read the audit log
 
 const STAFF_REVIEW: Perm[] = ['review', 'scorecard'];
@@ -48,8 +49,8 @@ const RECRUITER: Perm[] = [
 ];
 
 export const PERMISSIONS: Record<Role, readonly Perm[]> = {
-  'Super Admin': ['config', 'users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', ...RECRUITER],
-  'Recruitment Lead': ['users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', ...RECRUITER],
+  'Super Admin': ['config', 'users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', 'handoff.revoke', ...RECRUITER],
+  'Recruitment Lead': ['users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', 'handoff.revoke', ...RECRUITER],
   Recruiter: RECRUITER,
   'Hiring Manager': ['pipeline', 'pipeline.move', ...STAFF_REVIEW, 'offer.view'],
   Interviewer: STAFF_REVIEW,

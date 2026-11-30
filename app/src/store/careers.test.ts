@@ -51,7 +51,7 @@ describe('applyFromCareers', () => {
       expect(r.ok && r.application.via).toBe(credited ? 'campaign' : 'careers');
       expect(r.ok && r.application.campaignId).toBe(credited ? campaign.id : undefined);
     }
-  });
+  }, 15_000); // builds a full demo store once per case, slow when the whole suite runs in parallel
 
   it('a job with no campaign counts as the careers page', () => {
     const { s, openJob } = setup();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCriterion, averageOf, criteriaOf, removeCriterion, roleFamily, roundFocus, scorecardTemplate, validScores } from './scorecard';
+import { addCriterion, averageOf, criteriaOf, lockedKeys, removeCriterion, roleFamily, roundFocus, scorecardTemplate, validScores, withLocked } from './scorecard';
 import type { Job } from './types';
 
 const job = (p: Partial<Job>) => ({ id: 'j', jdId: 'jd', title: 'Senior Frontend Developer', department: 'Engineering', level: 'Senior', ...p }) as Job;
@@ -38,6 +38,9 @@ describe('scorecard template', () => {
     expect(validScores(core, c)).toBe(true);
     expect(validScores({ ...core, design: 0 }, c)).toBe(false);
     expect(validScores({ ...core, 'skill:React': 6 }, c)).toBe(false);
+    // A competency the interviewer could not assess may be marked so; at least one must still be scored.
+    expect(validScores({ ...core, design: 0 }, c, ['design'])).toBe(true);
+    expect(validScores({ problem: 0, design: 0, communication: 0, culture: 0 }, c, ['problem', 'design', 'communication', 'culture'])).toBe(false);
     expect(averageOf({ ...core, 'skill:React': 0 })).toBe(4);
   });
 
@@ -59,6 +62,23 @@ describe('scorecard template', () => {
     const one = [{ key: 'skill:React', group: 'skill' as const }, { key: 'problem', group: 'core' as const }];
     expect(removeCriterion(one, 'problem')).toBe(one);
     expect(validScores({ 'skill:React': 4 }, [one[0]])).toBe(false);
+  });
+
+  it('locks the suggested core competencies; JD skills and added criteria stay removable', () => {
+    const t = scorecardTemplate(job({}), { skills: ['React'] }, 'Technical interview');
+    const locked = lockedKeys(t);
+    expect([...locked]).toEqual(['problem', 'design', 'communication', 'culture']);
+    const added = addCriterion(t.criteria, 'core', 'Teamwork');
+    expect(removeCriterion(added, 'problem', locked)).toBe(added);
+    expect(removeCriterion(added, 'core:Teamwork', locked).map((x) => x.key)).not.toContain('core:Teamwork');
+    expect(removeCriterion(added, 'skill:React', locked).map((x) => x.key)).not.toContain('skill:React');
+  });
+
+  it('puts back locked competencies a saved card is missing', () => {
+    const t = scorecardTemplate(job({}), { skills: [] }, 'Technical interview');
+    const saved = t.criteria.filter((c) => c.key !== 'design');
+    expect(withLocked(saved, t).map((c) => c.key)).toEqual(['problem', 'communication', 'culture', 'design']);
+    expect(withLocked(t.criteria, t)).toBe(t.criteria);
   });
 
   it('cards saved before templates keep the four fixed criteria', () => {

@@ -80,11 +80,50 @@ describe('Candidate pool review fixes', () => {
     expect(screen.queryByRole('menuitem', { name: 'Add to Pipeline' })).toBeNull();
   });
 
-  it('one PII toggle in the header unlocks contacts', () => {
+  it('one screen toggle in the header shows contacts', () => {
     renderAt();
-    expect(screen.getAllByRole('button', { name: 'Show or hide contact details' })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Show or hide contact details' }));
+    expect(screen.getAllByRole('button', { name: 'Show contacts on screen' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Show contacts on screen' }));
     expect(screen.getByText('c-open@x.demo')).toBeInTheDocument();
+    // The toggle is a screen mask: its tooltip says so, and it never grants access.
+    expect(screen.getByRole('button', { name: 'Show contacts on screen' })).toHaveAttribute('title', 'Hide contacts on screen');
+  });
+
+  it('a Recruiter outside their jobs sees "Logged" next to the per-row show-contact button', () => {
+    const s = useStore.getState();
+    const recruiter = s.users.find((u) => u.role === 'Recruiter' && u.status !== 'Inactive' && u.id !== 'u-thu')!;
+    useStore.setState({ ui: { ...s.ui, actingAs: recruiter.id, piiUnlocked: true } });
+    renderAt();
+    expect(screen.getByTestId('pool-reveal-logged-c-gap')).toHaveTextContent('Logged');
+    fireEvent.click(within(screen.getByTestId('pool-row-c-gap')).getByRole('button', { name: /show contact details/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('pool-reveal-logged-c-gap')).toBeNull();
+  });
+
+  it('shows skills, CV owner and pipeline up front; the rest sit under More filters (kept in the URL)', () => {
+    renderAt();
+    expect(screen.getByTestId('pool-filter-stack')).toBeInTheDocument();
+    expect(screen.getByTestId('candidates-cvowner-filter')).toBeInTheDocument();
+    expect(screen.getByTestId('pool-filter-pipeline')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Location')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('pool-more-filters')).getByRole('button'));
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Ha Noi' } });
+    expect(screen.getByTestId('where')).toHaveTextContent('location=Ha+Noi');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect(within(screen.getByTestId('pool-more-filters')).getByRole('button')).toHaveTextContent('More filters (1)');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'java' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('tags=java');
+  });
+
+  it('skills filter narrows the list and sort offers date added and AI score', () => {
+    renderAt();
+    fireEvent.change(screen.getByTestId('pool-filter-stack'), { target: { value: 'python' } });
+    expect(screen.getByTestId('where')).toHaveTextContent('stack=python');
+    expect(screen.getByText('No candidates match your filters')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('pool-sort')).getByRole('button'));
+    expect(screen.getByRole('menuitem', { name: 'Date added (newest)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'AI score (high to low)' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('sort=aiScore');
   });
 
   it('flags profiles with quality gaps and shows tags', () => {

@@ -56,6 +56,19 @@ describe('ScorecardDialog', () => {
     signInAs(undefined);
   });
 
+  it('core competencies are locked; competencies the interviewer added can be removed', () => {
+    setup('Technical interview');
+    for (const c of ['Problem solving', 'Code quality & system design', 'Communication', 'Culture & team fit']) {
+      expect(screen.queryByRole('button', { name: `Remove ${c}` })).toBeNull();
+    }
+    expect(screen.getAllByText('Required for this role and round, cannot be removed')).toHaveLength(4);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add competency' }), { target: { value: 'Teamwork' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add competency' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Teamwork' }));
+    expect(screen.queryByRole('group', { name: 'Teamwork' })).toBeNull();
+    signInAs(undefined);
+  });
+
   it('a final round asks about motivation too, and saves the criteria with the scores', () => {
     const { appId, ivId } = setup('Final interview');
     rate('React', 4);

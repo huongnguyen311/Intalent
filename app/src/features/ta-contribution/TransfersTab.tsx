@@ -3,7 +3,7 @@ import { BTN_PRIMARY } from '../../components/ui';
 import { toast } from '../../components/Toast';
 import { inPeriod, type Period } from '../../domain/taContribution';
 import { assignableUsers, userName } from '../../domain/users';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
 
@@ -13,6 +13,8 @@ const TH = 'px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-300';
 /** Owner-transfer history for the period, plus a form to move one CV to another TA. */
 export function TransfersTab({ period }: { period: Period }) {
   const t = useT();
+  const [lang] = useLang();
+  const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
   const candidates = useStore((s) => s.candidates);
   const users = useStore((s) => s.users);
   const activities = useStore((s) => s.activities);
@@ -68,7 +70,7 @@ export function TransfersTab({ period }: { period: Period }) {
           <tbody className="divide-y divide-gray-100 dark:divide-dark-line bg-white dark:bg-dark-surface">
             {rows.map((a, i) => (
               <tr key={`${a.at}-${i}`}>
-                <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{new Date(a.at).toLocaleString('en-US')}</td>
+                <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{new Date(a.at).toLocaleString(locale)}</td>
                 <td className="px-4 py-3 text-gray-900 dark:text-white">{candidateName(a.candidateId)}</td>
                 <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{nameOf(a.from)}</td>
                 <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{nameOf(a.to)}</td>

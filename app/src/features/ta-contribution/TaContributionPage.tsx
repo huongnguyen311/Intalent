@@ -6,7 +6,7 @@ import { toast } from '../../components/Toast';
 import { toCsv } from '../../domain/csv';
 import { taContribution, UNATTRIBUTED, type Period, type Preset, type TaRow } from '../../domain/taContribution';
 import { localStamp } from '../../domain/hiring';
-import { useT, type TKey } from '../../i18n/i18n';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { TransfersTab } from './TransfersTab';
 
@@ -25,13 +25,18 @@ const TAB_ON = 'ui-tab px-4 py-2 text-sm font-medium border-b-2 -mb-px transitio
 const TAB_OFF = 'ui-tab px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200';
 const TH = 'px-4 py-3 text-right font-medium text-gray-600 dark:text-gray-300';
 
-const plus = (n: number) => (n > 0 ? `+${n}` : '0');
-const minus = (n: number) => (n > 0 ? `−${n}` : '0');
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 
 export function TaContributionPage() {
   const t = useT();
+  const [lang] = useLang();
+  // Counts follow the UI language (1,234 vs 1.234), like every other number on screen.
+  const num = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US').format;
+  const plus = (n: number) => (n > 0 ? `+${num(n)}` : '0');
+  const minus = (n: number) => (n > 0 ? `−${num(n)}` : '0');
+  /** The domain keeps one fixed key for the unattributed row; the label shown is localised. */
+  const taLabel = (ta: string) => (ta === UNATTRIBUTED ? t('ta.unattributed') : ta);
   const users = useStore((s) => s.users);
   const activities = useStore((s) => s.activities);
   const fixture = useStore((s) => s.meta?.totals?.taContribution);
@@ -52,7 +57,7 @@ export function TaContributionPage() {
 
   const exportCsv = () => {
     const header = (r: TaRow) => ({
-      [t('ta.col.ta')]: r.ta,
+      [t('ta.col.ta')]: r === totals ? t('ta.col.total') : taLabel(r.ta),
       [t('ta.col.newCv')]: r.newCv,
       [t('ta.col.duplicate')]: r.duplicate,
       [t('ta.col.parseError')]: r.parseError,
@@ -61,14 +66,17 @@ export function TaContributionPage() {
       [t('ta.col.transferOut')]: r.transferOut,
       [t('ta.col.total')]: r.total,
     });
-    downloadCsv('cv-theo-ta.csv', toCsv([...rows, totals].map(header)));
-    toast(t('ta.exported'));
+    const file = t('ta.csvFile');
+    downloadCsv(file, toCsv([...rows, totals].map(header)));
+    toast(t('ta.exported', { file }));
   };
 
   return (
     <AppLayout title={t('nav.cvByTa')} subtitle={t('ta.subtitle')}>
       <div className="p-8 max-w-[1400px] mx-auto space-y-6">
-        <div className="flex flex-wrap items-center justify-end gap-4">
+        {/* The header subtitle is one line tall, so the longer note lives here instead of being clipped there. */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p data-testid="ta-contribution-intro" className="min-w-0 flex-1 text-sm text-gray-500 dark:text-gray-400">{t('ta.intro')}</p>
           <div className="flex items-center gap-3">
             <select
               aria-label={t('ta.period')}
@@ -124,15 +132,15 @@ export function TaContributionPage() {
                   return (
                     <tr key={r.ta} data-testid={`ta-contribution-row-${unattributed ? 'unattributed' : slug(r.ta)}`} className={unattributed ? 'bg-gray-50 dark:bg-white/5' : ''}>
                       <td className="px-4 py-3 text-gray-900 dark:text-white">
-                        {unattributed ? <span className="text-gray-500 dark:text-gray-400 italic">{r.ta}</span> : r.ta}
+                        {unattributed ? <span className="text-gray-500 dark:text-gray-400 italic">{taLabel(r.ta)}</span> : r.ta}
                       </td>
-                      <td className="px-4 py-3 text-right font-medium text-gray-900 dark:text-white">{r.newCv}</td>
-                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{r.duplicate}</td>
-                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{r.parseError}</td>
-                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{r.processing}</td>
+                      <td className="px-4 py-3 text-right font-medium text-gray-900 dark:text-white">{num(r.newCv)}</td>
+                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{num(r.duplicate)}</td>
+                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{num(r.parseError)}</td>
+                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-300">{num(r.processing)}</td>
                       <td className="px-4 py-3 text-right text-emerald-700 dark:text-emerald-400">{plus(r.transferIn)}</td>
                       <td className="px-4 py-3 text-right text-amber-700 dark:text-amber-400">{minus(r.transferOut)}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">{r.total}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">{num(r.total)}</td>
                     </tr>
                   );
                 })}
@@ -143,13 +151,13 @@ export function TaContributionPage() {
               <tfoot className="bg-gray-50 dark:bg-white/5 font-medium">
                 <tr>
                   <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{t('ta.col.total')}</td>
-                  <td className="px-4 py-3 text-right text-gray-900 dark:text-white">{totals.newCv}</td>
-                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{totals.duplicate}</td>
-                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{totals.parseError}</td>
-                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{totals.processing}</td>
+                  <td className="px-4 py-3 text-right text-gray-900 dark:text-white">{num(totals.newCv)}</td>
+                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{num(totals.duplicate)}</td>
+                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{num(totals.parseError)}</td>
+                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">{num(totals.processing)}</td>
                   <td className="px-4 py-3 text-right text-emerald-700 dark:text-emerald-400">{plus(totals.transferIn)}</td>
                   <td className="px-4 py-3 text-right text-amber-700 dark:text-amber-400">{minus(totals.transferOut)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">{totals.total}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">{num(totals.total)}</td>
                 </tr>
               </tfoot>
             </table>

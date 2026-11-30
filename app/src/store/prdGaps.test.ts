@@ -67,9 +67,9 @@ describe('PRD 3.2 job status On Hold', () => {
 
 describe('PRD 3.2 / 6.1 money', () => {
   it('formats ISO currencies, not only VND and USD', () => {
-    expect(formatMoney(3000, 'USD')).toBe('$3,000');
-    expect(formatMoney(5000, 'EUR')).toBe('€5,000');
-    expect(formatMoney(40_000_000, 'VND')).toBe('40.000.000 ₫');
+    expect(formatMoney(3000, 'USD')).toBe('3,000 USD');
+    expect(formatMoney(5000, 'EUR')).toBe('5,000 EUR');
+    expect(formatMoney(40_000_000, 'VND')).toBe('40.000.000 VND');
   });
 });
 
@@ -102,6 +102,11 @@ describe('PRD 3.4 / AC-07 parse confidence', () => {
     expect(r.confidence.email).toBeUndefined();
     for (const v of Object.values(r.confidence)) expect(v).toBeGreaterThanOrEqual(0.5);
     expect(fieldsToCheck(r).missing).toEqual(r.missing);
+  });
+
+  it('flags key fields (email, phone, skills) below 0.7 and other fields below 0.6', () => {
+    const r = { model: 'm', at: NOW, missing: [], confidence: { email: 0.65, phone: 0.72, skills: 0.69, name: 0.65, seniority: 0.59, english: 0.6 } };
+    expect(fieldsToCheck(r).low).toEqual(['email', 'seniority', 'skills']);
   });
 });
 

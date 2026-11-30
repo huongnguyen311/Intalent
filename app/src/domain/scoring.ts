@@ -10,6 +10,8 @@ export interface Requirements {
   english?: string;
   /** Stack skills that count double (HR-marked "critical"). */
   critical?: string[];
+  /** AI Search: the first skill named in the question (not one a role word expanded to); it must be present. */
+  primary?: string;
 }
 
 export interface ScoreResult {
@@ -180,11 +182,13 @@ function detectEnglish(text: string, taxonomy: TaxonomyItem[]): string | undefin
 /** Keywords in an AI Search sentence (EN or VI) -> structured requirements. Only found criteria are set. */
 export function parseQuery(text: string, taxonomy: TaxonomyItem[] = []): Requirements {
   const t = fold(text);
-  const stack = extractSkills(text);
+  const explicit = extractSkills(text);
+  const stack = [...explicit];
   for (const [words, bundle] of ROLE_STACKS) {
     if (words.some((w) => hasToken(t, w))) for (const s of bundle) if (!stack.includes(s)) stack.push(s);
   }
   const req: Requirements = { stack };
+  if (explicit.length) req.primary = explicit[0];
   const seniority = detectSeniority(text, taxonomy);
   if (seniority) req.seniority = seniority;
   const years = detectYears(text);
@@ -203,11 +207,63 @@ export interface SearchHit extends ScoreResult {
   candidate: Candidate;
 }
 
-/** Ranked matches: highest score first; when skills were requested a candidate needs at least one of them. */
+/**
+ * Role families: title words and the skills that are core to that role. A random "React" on a Business Analyst's
+ * CV should not rank them next to frontend engineers when someone asks for a Senior React developer.
+ */
+const ROLE_FAMILIES: Array<[titleWords: string[], skills: string[]]> = [
+  [['frontend', 'front-end', 'front end', 'web', 'ui engineer'], ['React', 'Vue', 'Angular', 'Next.js', 'TypeScript', 'JavaScript', 'GraphQL']],
+  [['full-stack', 'fullstack', 'full stack'], ['React', 'Vue', 'Angular', 'Next.js', 'TypeScript', 'JavaScript', 'Node.js', 'Java', 'Python', 'PHP', '.NET', 'C#', 'Golang', 'PostgreSQL', 'MySQL', 'MongoDB', 'GraphQL', 'REST APIs']],
+  [['backend', 'back-end', 'back end', 'api'], ['Node.js', 'Java', 'Python', '.NET', 'C#', 'Golang', 'PHP', 'Ruby', 'Rust', 'Spring Boot', 'Django', 'Laravel', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'SQL', 'GraphQL', 'REST APIs', 'TypeScript']],
+  [['mobile', 'ios', 'android'], ['Flutter', 'Dart', 'Kotlin', 'Swift']],
+  [['devops', 'sre', 'cloud', 'platform'], ['Docker', 'Kubernetes', 'AWS', 'Azure', 'GCP', 'Terraform', 'CI/CD', 'Python']],
+  [['qa', 'tester', 'test'], ['Selenium', 'Jira']],
+  [['data'], ['Python', 'SQL', 'Tableau', 'PostgreSQL', 'MySQL']],
+  [['designer', 'ui/ux', 'ux'], ['Figma']],
+  [['marketer', 'marketing', 'growth', 'seo'], ['GA4', 'Google Ads', 'Meta Ads', 'SEO', 'HubSpot']],
+  [['sales', 'customer success'], ['Salesforce', 'HubSpot']],
+  [['business analyst', 'product manager', 'project manager', 'product owner'], ['Jira', 'SQL', 'Tableau', 'Figma']],
+];
+const GENERIC_TECH_TITLE = ['engineer', 'developer', 'dev', 'programmer', 'lead', 'architect', 'principal'];
+
+/**
+ * How well the candidate's role fits the asked skills: 1 when the title is a role those skills belong to,
+ * 0.85 for a generic engineering title ("Tech Lead", "Software Engineer"), low for a different role.
+ */
+export function roleFit(title: string, skills: string[]): number {
+  if (!skills.length) return 1;
+  const t = fold(title);
+  const keys = new Set(skills.map(skillKey));
+  const families = ROLE_FAMILIES.filter(([words]) => words.some((w) => hasToken(t, w)));
+  if (families.some(([, fam]) => fam.some((s) => keys.has(skillKey(s))))) return 1;
+  if (families.length) return 0.2;
+  return GENERIC_TECH_TITLE.some((w) => hasToken(t, w)) ? 0.85 : 0.3;
+}
+
+/** Below this an AI Search hit is not worth listing. */
+export const MIN_SEARCH_SCORE = 50;
+
+/**
+ * AI Search ranking. When skills were asked, the main one dominates: a candidate must have it (or, for a role
+ * word only, at least one skill of the bundle), and the score is scaled by how well their role fits those skills,
+ * so off-role profiles that merely list the keyword fall out of the results.
+ */
 export function searchCandidates(candidates: Candidate[], req: Requirements, limit = 8): SearchHit[] {
+  const main = req.primary ? [req.primary] : req.stack;
+  const asked = req.primary ? { ...req, critical: [...new Set([...(req.critical ?? []), req.primary])] } : req;
+  // Anonymised profiles (erased on request) never show up in search.
   return candidates
-    .map((candidate) => ({ candidate, ...scoreCandidate(candidate, req) }))
-    .filter((h) => req.stack.length === 0 || h.have.length > 0)
+    .filter((c) => !c.anonymizedAt)
+    .map((candidate) => {
+      const r = scoreCandidate(candidate, asked);
+      const score = req.stack.length ? Math.round(r.score * roleFit(candidate.title, main)) : r.score;
+      return { candidate, ...r, score };
+    })
+    .filter((h) => {
+      if (!req.stack.length) return true;
+      const has = req.primary ? h.have.some((s) => skillKey(s) === skillKey(req.primary!)) : h.have.length > 0;
+      return has && h.score >= MIN_SEARCH_SCORE;
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }

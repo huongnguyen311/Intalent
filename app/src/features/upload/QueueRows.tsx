@@ -14,14 +14,11 @@ function statusKey(r: QueueRow): TKey {
   return `upload.status.${r.status}`;
 }
 
-/** "3 added · 1 to review · 2 failed" over the whole queue (PRD AC-06). */
+/** "3 added · 1 merged · 1 to review · 3 failed" over the whole queue (PRD AC-06), from the same counts as the stats legend. */
 export function QueueSummary({ rows, dark }: { rows: QueueRow[]; dark?: boolean }) {
   const t = useT();
   if (!rows.length) return null;
-  const done = rows.filter((r) => r.status === 'done').length;
-  const review = rows.filter((r) => r.status === 'review').length;
-  const failed = rows.filter((r) => r.status === 'failed').length;
-  return <p className={`text-xs font-semibold ${dark ? 'text-gray-300' : 'text-ink-muted'}`}>{t('upload.summary', { done, review, failed })}</p>;
+  return <p className={`text-xs font-semibold ${dark ? 'text-gray-300' : 'text-ink-muted'}`}>{summaryText(t, countStats(rows))}</p>;
 }
 
 type Actions = { onResolve?: (id: number, choice: 'merge' | 'skip') => void; onRetry?: (id: number) => void };
@@ -169,6 +166,9 @@ function CompactRows({ rows, maxFiles, onResolve, onRetry }: { rows: QueueRow[];
     </ul>
   );
 }
+const summaryText = (t: ReturnType<typeof useT>, c: Record<StatKey, number>) =>
+  t('upload.summary', { created: c.created, merged: c.merged, review: c.review, failed: c.failed });
+
 type StatKey = 'created' | 'merged' | 'review' | 'failed' | 'skipped' | 'pending';
 /** Segment colours match the row pills, so the bar reads as a map of the list below. */
 const STAT: { key: StatKey; bar: string; label: TKey }[] = [
@@ -180,7 +180,8 @@ const STAT: { key: StatKey; bar: string; label: TKey }[] = [
   { key: 'pending', bar: 'bg-primary/30', label: 'upload.stat.pending' },
 ];
 
-const countStats = (rows: QueueRow[]): Record<StatKey, number> => {
+/** The one tally behind the summary line, the progress bar and the legend, so they can never disagree. */
+export const countStats = (rows: QueueRow[]): Record<StatKey, number> => {
   const c: Record<StatKey, number> = { created: 0, merged: 0, review: 0, failed: 0, skipped: 0, pending: 0 };
   for (const r of rows) {
     if (r.status === 'done') c[r.outcome === 'merged' ? 'merged' : 'created']++;
@@ -198,7 +199,7 @@ export function QueueStats({ rows }: { rows: QueueRow[] }) {
   const total = rows.length;
   const pct = Math.round(((total - c.pending) / total) * 100);
   const shown = STAT.filter((s) => c[s.key] > 0);
-  const summary = t('upload.summary', { done: c.created + c.merged, review: c.review, failed: c.failed });
+  const summary = summaryText(t, c);
   return (
     <div className="px-4 pt-1 pb-3 border-b border-gray-100 dark:border-dark-raised">
       <div className="flex items-center gap-3">

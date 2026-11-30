@@ -33,7 +33,7 @@ describe('CandidatePoolPage', () => {
   it('masks contacts while PII is locked and unlocks on click', () => {
     renderPage();
     expect(screen.getAllByText('•••••').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getAllByTitle('PII Locked')[0]);
+    fireEvent.click(screen.getAllByTitle(/^Show contacts on screen/)[0]);
     expect(useStore.getState().ui.piiUnlocked).toBe(true);
   });
 

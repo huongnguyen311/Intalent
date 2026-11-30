@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AppLayout } from '../../components/AppLayout';
 import { useShowNew } from '../../hooks';
+import { SESSION_IDLE } from '../../domain/users';
 import { useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { PromptsTable } from './PromptsTable';
@@ -59,7 +60,8 @@ export function SystemConfigPage() {
   const prompts = useStore((s) => s.prompts);
   const [tab, setTab] = useState<Tab>('prompts');
   // The mockup has no Job content tab, so fixture mode keeps the original three.
-  const tabs = useShowNew() ? TABS : TABS.filter((x) => x.id !== 'content');
+  const showNew = useShowNew();
+  const tabs = showNew ? TABS : TABS.filter((x) => x.id !== 'content');
   // Email and job-content templates share the prompt store and are told apart by their id prefix.
   const isEmail = (id: string) => id.startsWith('email-');
   const isContent = (id: string) => id.startsWith('content-');
@@ -90,6 +92,20 @@ export function SystemConfigPage() {
               )}
               {tab === 'usage' && <UsageTab prompts={prompts.filter((p) => isPrompt(p.id))} />}
             </div>
+            {showNew && (
+              <section aria-labelledby="sc-security" data-testid="security-settings" className="mt-6 bg-white dark:bg-dark-surface rounded-xl shadow-sm border border-line dark:border-dark-raised p-6">
+                <h2 id="sc-security" className="text-base font-semibold text-ink dark:text-white flex items-center gap-2">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-primary">lock_clock</span>{t('systemConfig.security.title')}
+                </h2>
+                <dl className="mt-4 text-sm">
+                  <dt className="font-semibold text-ink dark:text-white">{t('systemConfig.security.session')}</dt>
+                  <dd className="mt-1 text-slate-600 dark:text-gray-300">
+                    {t('systemConfig.security.staff', { h: SESSION_IDLE.staffHours })} · {t('systemConfig.security.candidates', { d: SESSION_IDLE.candidateDays })}
+                  </dd>
+                  <dd className="mt-1 text-xs text-ink-muted">{t('systemConfig.security.note')}</dd>
+                </dl>
+              </section>
+            )}
           </div>
         </div>
       </div>

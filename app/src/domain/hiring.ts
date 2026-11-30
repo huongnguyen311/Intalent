@@ -3,7 +3,8 @@ import type { Application, Currency, Interview, Job, Scorecard, Stage, User } fr
 import { averageOf } from './scorecard';
 
 /** Name of the internal onboarding tool hires are handed to (placeholder until it has a product name). */
-export const HANDOFF_TARGET = 'HR Onboarding (internal)';
+/** Hand-off goes to the HRM (onboarding) via API; until that API is live, the dialog offers the same package as files. */
+export const HANDOFF_TARGET = 'HRM';
 
 /** Email template ids (the `email-` prefixed prompts in the store). */
 export const TEMPLATE = {
@@ -26,12 +27,13 @@ export function fillTemplate(text: string, vars: Record<string, string>): string
   return text.replace(/\{\{(\w+)\}\}/g, (m, k: string) => (vars[k] !== undefined && vars[k] !== '' ? vars[k] : m));
 }
 
+/** Amount plus its ISO currency code ("45.000.000 VND", "3,000 USD"), so staff and candidates never guess the currency. */
 export function formatMoney(n: number, currency: Currency = 'VND'): string {
-  if (currency === 'VND') return `${new Intl.NumberFormat('vi-VN').format(n)} ₫`;
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
+  const locale = currency === 'VND' ? 'vi-VN' : 'en-US';
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n)} ${currency}`;
 }
 
-/** "40.000.000 ₫ – 60.000.000 ₫"; undefined when the job has no salary. */
+/** "40.000.000 VND – 60.000.000 VND"; undefined when the job has no salary. */
 export function salaryRange(job: Pick<Job, 'salaryMin' | 'salaryMax' | 'currency'>): string | undefined {
   const { salaryMin: lo, salaryMax: hi, currency } = job;
   if (!lo && !hi) return undefined;

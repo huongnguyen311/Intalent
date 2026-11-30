@@ -55,7 +55,7 @@ export function inPeriod(a: Activity, period: Period, now: number): boolean {
 
 /**
  * Per-TA contribution from the activity log: a created profile is a new CV, a merge is a duplicate upload,
- * owner transfers move one CV between TAs. The store keeps no parse failures or in-flight uploads, so those stay 0.
+ * owner transfers move one CV between TAs. A CV the parser could not read counts as a parse error. In-flight uploads live only in the upload queue, so "processing" stays 0 here.
  */
 export function taContribution(
   state: Pick<DemoState, 'users' | 'activities'>,
@@ -75,6 +75,7 @@ export function taContribution(
     if ('by' in a && a.by === CAREERS_ACTOR) continue;
     if (a.type === 'candidate_created') row(a.by).newCv++;
     else if (a.type === 'candidate_merged') row(a.by).duplicate++;
+    else if (a.type === 'cv_parse_failed') row(a.by).parseError++;
     else if (a.type === 'owner_transferred') {
       row(a.from).transferOut++;
       row(a.to).transferIn++;

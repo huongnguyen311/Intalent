@@ -50,6 +50,7 @@ export function pipelineSummary(apps: Application[], job: Job, now: number): { t
   return {
     total: apps.length,
     overdue: apps.filter((a) => isOverSla(a, job, now)).length,
-    daysOpen: Math.max(0, Math.floor((now - new Date(job.openedAt).getTime()) / DAY)),
+    // Not published yet (draft / pending approval): the job has not been open for any days.
+    daysOpen: job.openedAt ? Math.max(0, Math.floor((now - new Date(job.openedAt).getTime()) / DAY)) : 0,
   };
 }

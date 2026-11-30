@@ -15,6 +15,7 @@ import { estimateYears, scoreCandidate, type Requirements } from '../../domain/s
 import { isClosedOut } from '../../domain/stages';
 import type { Application, Candidate, Job, MatchRow } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
+import { me } from '../../store/session';
 import { useStore } from '../../store/store';
 import { MatchCard, MatchPager } from './MatchList';
 import { MatchTable } from './MatchTable';
@@ -288,6 +289,7 @@ export function JdMatchingPage() {
       a.download = `jd-matching-${jd?.code ?? 'export'}.csv`;
       a.click();
     }
+    useStore.getState().logMatchingExport(jd?.id, shown.length, me());
     toast(t('matching.exported'));
   };
   // Came from inside the app: go back there; opened directly: the JD it matched.

@@ -35,7 +35,7 @@ describe('domain helpers', () => {
     expect(fillTemplate('Hi {{name}}, {{job}} at {{time}}', { name: 'An', job: 'Dev', time: '' })).toBe('Hi An, Dev at {{time}}');
   });
   it('formats salary ranges per currency', () => {
-    expect(salaryRange({ salaryMin: 3000, salaryMax: 4500, currency: 'USD' })).toBe('$3,000 – $4,500');
+    expect(salaryRange({ salaryMin: 3000, salaryMax: 4500, currency: 'USD' })).toBe('3,000 USD – 4,500 USD');
     expect(salaryRange({})).toBeUndefined();
   });
   it('suggests a template per stage', () => {
@@ -62,6 +62,12 @@ describe('sendEmail', () => {
     expect(mail).toMatchObject({ to: candidate.email, subject: 'Hello', applicationId: id, at: NOW });
     expect(s().emails).toHaveLength(1);
     expect(s().activities.slice(-1)[0]).toMatchObject({ type: 'email_sent', applicationId: id });
+    expect(mail!.auto).toBeUndefined();
+  });
+  it('keeps the auto flag and the interview an invitation is about', () => {
+    const { s, id, candidate } = withApp();
+    const mail = s().sendEmail({ candidateId: candidate.id, applicationId: id, templateId: TEMPLATE.interview, interviewId: 'int-1', auto: true, subject: 'Hi', body: 'B' }, 'u-admin');
+    expect(mail).toMatchObject({ auto: true, interviewId: 'int-1', templateId: TEMPLATE.interview });
   });
   it('refuses candidates without an email and blank messages', () => {
     const { s, candidate, store } = withApp();
@@ -79,6 +85,20 @@ describe('interviews', () => {
     expect(iv).toMatchObject({ round: 'Technical', status: 'scheduled' });
     expect(find().interviews).toHaveLength(1);
     expect(find().stage).toBe('interview');
+  });
+  it('keeps the stage when the scheduler unticks "move candidate"', () => {
+    const { s, id, find } = withApp();
+    expect(s().scheduleInterview(id, IV, 'u-admin', { advance: false })).not.toBeNull();
+    expect(find().stage).toBe('new');
+  });
+  it('refuses a card built on the template that dropped a locked competency', () => {
+    const { s, id } = withApp();
+    const iv = s().scheduleInterview(id, IV, 'u-admin')!;
+    const core = ['problem', 'design', 'communication', 'culture'];
+    const criteria = core.map((key) => ({ key, group: 'core' as const }));
+    const scores = Object.fromEntries(core.map((k) => [k, 4]));
+    expect(s().submitScorecard(id, iv.id, { scores: { problem: 4, communication: 4, culture: 4 }, criteria: criteria.filter((c) => c.key !== 'design'), recommendation: 'yes' }, 'u-thu')).toBe(false);
+    expect(s().submitScorecard(id, iv.id, { scores, criteria, recommendation: 'yes' }, 'u-thu')).toBe(true);
   });
   it('refuses missing fields, no interviewers and rejected applications', () => {
     const { s, id, find } = withApp();
@@ -153,15 +173,49 @@ describe('offer and hand-off', () => {
     expect(find().offer).toMatchObject({ status: 'draft', salary: 50_000_000 });
     expect(find().offer!.declineReason).toBeUndefined();
   });
-  it('hands off only Hired applications, then locks them', () => {
+  it('hands off only Hired applications with an accepted offer, then locks them', () => {
     const { s, id, find } = withApp();
     expect(s().handOff(id, 'u-admin')).toBe(false);
     s().moveStage(id, 'hired', 'u-admin');
+    expect(s().handOff(id, 'u-admin')).toBe(false); // Hired but no accepted offer: the HRM would miss salary and start date
+    s().moveStage(id, 'offer', 'u-admin');
+    s().saveOffer(id, OFFER, 'u-admin');
+    s().respondOffer(id, true, 'u-admin');
+    expect(find().stage).toBe('hired');
     expect(s().handOff(id, 'u-admin')).toBe(true);
     expect(find().handoff).toMatchObject({ by: 'u-admin', at: NOW });
     expect(s().handOff(id, 'u-admin')).toBe(false);
     expect(s().moveStage(id, 'offer', 'u-admin')).toBe(false);
     expect(s().activities.slice(-1)[0]).toMatchObject({ type: 'handed_off' });
+  });
+  it('revokes a hand-off with a reason, unlocking the application', () => {
+    const { s, id, find } = withApp();
+    s().moveStage(id, 'offer', 'u-admin');
+    s().saveOffer(id, OFFER, 'u-admin');
+    s().respondOffer(id, true, 'u-admin');
+    expect(s().revokeHandoff(id, 'u-admin', 'x')).toBe(false); // nothing handed off yet
+    s().handOff(id, 'u-admin');
+    expect(s().revokeHandoff(id, 'u-admin', '  ')).toBe(false);
+    expect(s().revokeHandoff(id, 'u-admin', 'Candidate backed out')).toBe(true);
+    expect(find().handoff).toBeUndefined();
+    expect(s().activities.slice(-1)[0]).toMatchObject({ type: 'handoff_revoked' });
+    expect(s().moveStage(id, 'rejected', 'u-admin', undefined, 'Backed out', { code: 'other' })).toBe(true);
+  });
+  it('does not drag a card into an Offer column the job removed', () => {
+    const { s, id, find } = withApp();
+    const jobId = find().jobId;
+    s().updateJob(jobId, { pipeline: ['screening', 'interview'] });
+    s().saveOffer(id, OFFER, 'u-admin');
+    expect(find().offer?.status).toBe('draft');
+    expect(find().stage).not.toBe('offer');
+  });
+  it('lets a scorecard skip a core criterion only with a note', () => {
+    const { s, id } = withApp();
+    const iv = s().scheduleInterview(id, IV, 'u-admin')!;
+    const scores = { technical: 4, communication: 5, problem: 3 };
+    const base = { scores, recommendation: 'yes' as const, notAssessed: ['culture'] };
+    expect(s().submitScorecard(id, iv.id, base, 'u-thu')).toBe(false); // no reason given
+    expect(s().submitScorecard(id, iv.id, { ...base, note: 'Not covered in this round' }, 'u-thu')).toBe(true);
   });
 });
 
@@ -187,6 +241,10 @@ describe('seed', () => {
     expect(apps.filter((a) => a.stage === 'interview').every((a) => a.interviews?.some((i) => i.status === 'scheduled'))).toBe(true);
     expect(apps.filter((a) => a.stage === 'offer').every((a) => a.offer)).toBe(true);
     expect(apps.filter((a) => a.stage === 'hired').every((a) => a.offer?.status === 'accepted')).toBe(true);
+    expect(apps.filter((a) => a.offer).every((a) => a.offer!.currency === 'VND')).toBe(true);
+    // A hire on an open job that is not handed off yet, so the hand-off can be tried.
+    const open = new Set(store.getState().jobs.filter((j) => j.status === 'open').map((j) => j.id));
+    expect(apps.some((a) => a.stage === 'hired' && open.has(a.jobId) && !a.handoff && a.offer?.status === 'accepted')).toBe(true);
     expect(store.getState().prompts.some((p) => p.id === TEMPLATE.offer)).toBe(true);
   });
 

@@ -10,7 +10,7 @@ import { useT } from '../../i18n/i18n';
 import { me, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import {
-  DEFAULT_SLA, EMPLOYMENTS, ERROR_FIELD, ERROR_STEP, firstErrorStep, inferLevel, isRecruiterRole, validateJobForm,
+  DEFAULT_SLA, EMPLOYMENTS, ERROR_FIELD, ERROR_STEP, firstErrorStep, isRecruiterRole, jobFieldsFromJd, validateJobForm,
   type JobFormErrorKey, type JobFormErrors, type JobStep,
 } from './jobForm';
 
@@ -87,6 +87,8 @@ export function useJobForm({ open, mode, job: source, jdId, onSaved }: Opts) {
   const jdTitle = useRef('');
   /** Post sections as the last picked JD filled them, so picking another JD only replaces sections the user left alone. */
   const jdPost = useRef<PostValues | null>(null);
+  /** Details (department, location...) as the last picked JD filled them, for the same reason. */
+  const jdFields = useRef<ReturnType<typeof jobFieldsFromJd> | null>(null);
 
   const patch = (p: Partial<JobFormValues> | ((v: JobFormValues) => Partial<JobFormValues>)) =>
     setValues((v) => ({ ...v, ...(typeof p === 'function' ? p(v) : p) }));
@@ -113,8 +115,25 @@ export function useJobForm({ open, mode, job: source, jdId, onSaved }: Opts) {
     if (!picked) return;
     // Only replace a title the user has not typed themselves (blank, or the previous JD's title).
     const prev = jdTitle.current;
-    patch((v) => ({ title: !v.title.trim() || v.title === prev ? picked.title : v.title, level: v.level || inferLevel(picked.title) }));
+    patch((v) => ({ title: !v.title.trim() || v.title === prev ? picked.title : v.title }));
     jdTitle.current = picked.title;
+    // Department, location, workplace, level and education follow the JD the same way: empty (or default) fields
+    // and ones still as the previous JD set them are replaced; anything HR picked stays. Pay is never inherited.
+    const fields = jobFieldsFromJd(picked, useStore.getState().jobs);
+    const prevFields = jdFields.current;
+    const base = blank();
+    patch((v) => {
+      const keep = <K extends 'department' | 'location' | 'workplace' | 'level' | 'education'>(k: K) =>
+        String(v[k] ?? '').trim() !== '' && v[k] !== base[k] && v[k] !== (prevFields?.[k] ?? '');
+      const out: Partial<JobFormValues> = {};
+      if (fields.department && !keep('department')) out.department = fields.department;
+      if (fields.location && !keep('location')) out.location = fields.location;
+      if (fields.workplace && !keep('workplace')) out.workplace = fields.workplace;
+      if (fields.level && !keep('level')) out.level = fields.level;
+      if (fields.education && !keep('education')) out.education = fields.education;
+      return out;
+    });
+    jdFields.current = fields;
     // Like the title: a post section is replaced when empty or still as the previous JD filled it; anything HR typed stays.
     // Load from JD replaces them all.
     const fromJd = postValues(jobPostFromJd(picked));
@@ -135,6 +154,7 @@ export function useJobForm({ open, mode, job: source, jdId, onSaved }: Opts) {
   const fill = (src: Partial<Job>, publish = false) => {
     jdTitle.current = '';
     jdPost.current = null;
+    jdFields.current = null;
     // A job saved before jobs carried their own copy shows its JD's sections (what its careers page shows), so saving keeps them.
     const srcJd = src.jdId ? useStore.getState().jds.find((j) => j.id === src.jdId) : undefined;
     const post = src.jdId && JOB_POST_KEYS.every((k) => src[k] === undefined) && srcJd ? jobPostFromJd(srcJd) : src;

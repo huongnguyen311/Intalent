@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../routes';
@@ -56,5 +56,21 @@ describe('Login and Dashboard screens', () => {
     expect(screen.queryByRole('combobox', { name: 'Recruiter' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Job' })).toBeNull();
     signInAs(undefined);
+  });
+
+  it('numbers the reject reasons 1, 2, 3… with counts from high to low', () => {
+    at('/');
+    const items = [...screen.getByTestId('dashboard-reject-reasons').querySelectorAll('li')];
+    expect(items.length).toBeGreaterThan(1);
+    expect(items.map((li) => li.firstElementChild?.textContent)).toEqual(items.map((_, i) => String(i + 1)));
+    const counts = items.map((li) => Number(li.lastElementChild?.textContent));
+    expect(counts).toEqual([...counts].sort((x, y) => y - x));
+  });
+
+  it('explains how the funnel counts, in the UI language', () => {
+    at('/');
+    expect(screen.getByTestId('funnel-basis')).toHaveTextContent(/furthest stage each application reached, by date added/);
+    act(() => useStore.setState((s) => ({ ui: { ...s.ui, lang: 'vi' } })));
+    expect(screen.getByTestId('funnel-basis')).toHaveTextContent('Đếm theo giai đoạn xa nhất mỗi hồ sơ đã đạt, theo ngày thêm hồ sơ');
   });
 });
