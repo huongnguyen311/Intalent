@@ -1,4 +1,4 @@
-import { findDuplicate } from './dedupe';
+import { findDuplicate, findDuplicateMatch } from './dedupe';
 import type { Candidate } from './types';
 
 const khoa = {
@@ -21,5 +21,13 @@ describe('findDuplicate', () => {
   it('no match returns undefined', () => {
     expect(findDuplicate([khoa], { email: 'nobody@example.com', phone: '0900000000' })).toBeUndefined();
     expect(findDuplicate([khoa], {})).toBeUndefined();
+  });
+});
+
+describe('findDuplicateMatch', () => {
+  it('says which key matched: email first, else phone', () => {
+    expect(findDuplicateMatch([khoa], { email: 'khoa.pham@example.com', phone: '0988000111' })).toEqual({ candidate: khoa, by: 'email' });
+    expect(findDuplicateMatch([khoa], { phone: '+84 901 234 567' })).toEqual({ candidate: khoa, by: 'phone' });
+    expect(findDuplicateMatch([khoa], { email: 'x@example.com', phone: '0901234567' })).toBeUndefined();
   });
 });

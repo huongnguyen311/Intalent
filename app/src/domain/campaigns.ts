@@ -35,6 +35,17 @@ export function effectiveStatus(c: Pick<Campaign, 'status' | 'start'>, today: st
   return c.status;
 }
 
+/**
+ * The status people see (badges, list filter): effectiveStatus, plus an active or scheduled campaign whose end date
+ * has passed reads as completed. Display only: stored data is untouched, and status moves keep using effectiveStatus
+ * (the detail page still offers "Mark completed" so the owner can record it or extend the end date instead).
+ */
+export function displayStatus(c: Pick<Campaign, 'status' | 'start' | 'end'>, today: string): CampaignStatus {
+  const s = effectiveStatus(c, today);
+  if ((s === 'active' || s === 'scheduled') && c.end && today > c.end.slice(0, 10)) return 'completed';
+  return s;
+}
+
 export const launchStatus = (start: string, today: string): 'scheduled' | 'active' =>
   start.slice(0, 10) > today ? 'scheduled' : 'active';
 

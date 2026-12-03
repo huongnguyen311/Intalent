@@ -9,7 +9,8 @@ import { isFixtureMode } from '../../data/fixtureMockup';
 import type { User } from '../../domain/types';
 import { canManageUser, normalizeRole } from '../../domain/permissions';
 import { ROLES } from '../../domain/users';
-import { useT, type TKey } from '../../i18n/i18n';
+import { roleLabel } from '../../domain/displayLabels';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { fullDate } from '../jds/format';
 import { UserDialog } from './UserDialog';
@@ -61,8 +62,10 @@ function Stat({ label, value, total, bar }: { label: string; value: number; tota
 }
 
 function FilterButton({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  // App only: keep "Status: All" on one line at full width (the mockup's w-full buttons clipped it to "Status:..").
+  const nowrap = isFixtureMode() ? '' : ' whitespace-nowrap';
   return (
-    <button type="button" aria-haspopup="listbox" onClick={onClick} className={FILTER_BTN}>
+    <button type="button" aria-haspopup="listbox" onClick={onClick} className={FILTER_BTN + nowrap}>
       <span className="material-symbols-outlined text-[18px] text-gray-500 dark:text-white" style={{ fontVariationSettings: '"FILL" 1' }}>{icon}</span>
       <span style={{ pointerEvents: 'none' }}>{label}</span>
       <span className="material-symbols-outlined text-[18px] text-gray-500 ml-auto" aria-hidden="true">expand_more</span>
@@ -72,9 +75,12 @@ function FilterButton({ icon, label, onClick }: { icon: string; label: string; o
 
 export function UsersPage() {
   const t = useT();
+  const [lang] = useLang();
   const users = useStore((s) => s.users);
   const totals = useStore((s) => s.meta?.totals?.users);
   const fixture = isFixtureMode();
+  // App only: filter buttons size to their label instead of sharing (and clipping in) the row's width.
+  const filterWrap = fixture ? 'w-full' : 'w-full md:w-auto md:shrink-0';
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
@@ -199,15 +205,15 @@ export function UsersPage() {
               />
             </div>
             <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-              <Popover wrapperClass="w-full" trigger={({ toggle: tg }) => <FilterButton icon="badge" label={t('users.filter.role', { value: role || t('users.filter.all') })} onClick={tg} />}>
+              <Popover wrapperClass={filterWrap} trigger={({ toggle: tg }) => <FilterButton icon="badge" label={t('users.filter.role', { value: role ? roleLabel(role, lang) : t('users.filter.all') })} onClick={tg} />}>
                 {(close) => (
                   <>
                     <MenuItem active={!role} onClick={() => { reset(setRole)(''); close(); }}>{t('users.filter.all')}</MenuItem>
-                    {ROLES.map((r) => <MenuItem key={r} active={r === role} onClick={() => { reset(setRole)(r); close(); }}>{r}</MenuItem>)}
+                    {ROLES.map((r) => <MenuItem key={r} active={r === role} onClick={() => { reset(setRole)(r); close(); }}>{roleLabel(r, lang)}</MenuItem>)}
                   </>
                 )}
               </Popover>
-              <Popover wrapperClass="w-full" trigger={({ toggle: tg }) => <FilterButton icon="toggle_on" label={t('users.filter.status', { value: status ? t(status === 'Active' ? 'users.active' : status === 'Invited' ? 'users.invited' : 'users.inactive') : t('users.filter.all') })} onClick={tg} />}>
+              <Popover wrapperClass={filterWrap} trigger={({ toggle: tg }) => <FilterButton icon="toggle_on" label={t('users.filter.status', { value: status ? t(status === 'Active' ? 'users.active' : status === 'Invited' ? 'users.invited' : 'users.inactive') : t('users.filter.all') })} onClick={tg} />}>
                 {(close) => (
                   <>
                     <MenuItem active={!status} onClick={() => { reset(setStatus)(''); close(); }}>{t('users.filter.all')}</MenuItem>
@@ -252,7 +258,7 @@ export function UsersPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap "><span className="text-sm text-gray-600 dark:text-gray-400">{u.email}</span></td>
-                      <td className="px-6 py-4 whitespace-nowrap "><span className={CHIP + (ROLE_CHIP[u.role] ?? ROLE_CHIP.Recruiter)}>{u.role}</span></td>
+                      <td className="px-6 py-4 whitespace-nowrap "><span className={CHIP + (ROLE_CHIP[u.role] ?? ROLE_CHIP.Recruiter)}>{roleLabel(u.role, lang)}</span></td>
                       <td className="px-6 py-4 whitespace-nowrap ">
                         <div className="flex items-center gap-2">
                           <span className={`size-2 rounded-full ${active ? 'bg-emerald-500' : u.status === 'Invited' ? 'bg-amber-400' : 'bg-gray-400'}`}></span>

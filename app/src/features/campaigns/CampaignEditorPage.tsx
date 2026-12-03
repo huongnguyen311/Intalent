@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
+import { DateHint } from '../../components/DateHint';
 import { NotFoundState } from '../../components/NotFoundState';
 import { canEdit } from '../../domain/campaigns';
 import { canEditCampaign } from '../../domain/permissions';
@@ -163,12 +164,15 @@ function DetailsFields({ form, people }: { form: CampaignForm; people: { id: str
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <Field id="camp-start" label={t('campaigns.field.start')} error={form.err('dates')}>
           <input id="camp-start" type="date" className={FIELD} value={v.start} onChange={(e) => set.start(e.target.value)} aria-invalid={!!form.err('dates')} />
+          <DateHint value={v.start} />
         </Field>
         <Field id="camp-end" label={t('campaigns.field.end')}>
           <input id="camp-end" type="date" className={FIELD} value={v.end} onChange={(e) => set.end(e.target.value)} aria-invalid={!!form.err('dates')} />
+          <DateHint value={v.end} />
         </Field>
         <Field id="camp-deadline" label={t('campaigns.field.deadline')} error={form.err('deadline')}>
           <input id="camp-deadline" type="date" className={FIELD} value={v.deadline} onChange={(e) => set.deadline(e.target.value)} aria-invalid={!!form.err('deadline')} />
+          <DateHint value={v.deadline} />
         </Field>
       </div>
     </>

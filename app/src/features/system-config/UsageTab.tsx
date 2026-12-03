@@ -1,7 +1,8 @@
 import { StatCard } from '../../components/StatCard';
 import type { Prompt } from '../../domain/types';
 import { useShowNew } from '../../hooks';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { promptName } from './promptCopy';
 
 const TH = 'px-6 py-4 text-xs font-bold text-ink-muted uppercase tracking-wider border-b border-line dark:border-dark-raised  ';
 
@@ -16,6 +17,7 @@ function usageFor(p: Prompt) {
 
 export function UsageTab({ prompts }: { prompts: Prompt[] }) {
   const t = useT();
+  const [lang] = useLang();
   const rows = prompts.map((p) => ({ p, ...usageFor(p) }));
   const sum = rows.reduce((s, r) => ({ calls: s.calls + r.calls, tokens: s.tokens + r.tokens, cost: s.cost + r.cost }), { calls: 0, tokens: 0, cost: 0 });
   const showNew = useShowNew();
@@ -57,7 +59,7 @@ export function UsageTab({ prompts }: { prompts: Prompt[] }) {
           <tbody className="divide-y divide-hairline dark:divide-dark-raised">
             {rows.map((r) => (
               <tr key={r.p.id}>
-                <td className="px-6 py-4 whitespace-nowrap font-medium">{r.p.name}</td>
+                <td className="px-6 py-4 whitespace-nowrap font-medium">{promptName(r.p, lang)}</td>
                 <td className="px-6 py-4 whitespace-nowrap">{r.calls.toLocaleString('en-US')}</td>
                 <td className="px-6 py-4 whitespace-nowrap">{r.tokens.toLocaleString('en-US')}</td>
                 <td className="px-6 py-4 whitespace-nowrap">${r.cost.toFixed(2)}</td>

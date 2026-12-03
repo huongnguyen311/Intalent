@@ -6,14 +6,19 @@ import type {
 import { nextCampaignCode } from '../domain/campaigns';
 import { isPublished } from '../domain/jobOpenDate';
 import { SOURCE_CAREERS, SOURCE_CV_UPLOAD, SOURCE_MANUAL, SOURCE_REFERRAL, SOURCE_TALENT_POOL } from '../domain/sources';
-import { HANDOFF_TARGET } from '../domain/hiring';
+import { HANDOFF_TARGET, TEMPLATE_COPY } from '../domain/hiring';
 import { STAGES } from '../domain/stages';
 import { normalizeEmail } from '../domain/normalize';
-import { withFlowDetail, withProfiles } from './seedDetail';
+import { withFlowDetail, withProfiles, withSeedInvites } from './seedDetail';
 import { buildShowcaseJd, buildShowcaseJob } from './showcaseJob';
 import { withDemoJobs } from './demoJobs';
+import { INAPPS_DEMO_JOBS, withInappsRounds } from './seedRounds';
+import { initialDefaultPipeline } from '../domain/defaultPipeline';
+import { withoutClashes } from './seedSchedule';
 import { withMatchShowcase } from './matchShowcase';
 import { withJdDetails, withJobPosts } from './jobPosts';
+import { departmentFamily, fitsJob, titleFamily } from './titleFit';
+import { jobsForCandidate } from '../domain/jobsForYou';
 import {
   COMMENTS, DOMAINS, ENGLISH, FIRST_NAMES, GROUPS, LAST_NAMES, MIDDLE_NAMES, NOTE_TEXTS,
   REJECT_REASONS, SENIORITY, SKILLS, TAGS, TITLES,
@@ -86,9 +91,16 @@ const JD_ROWS: Array<Pick<Jd, 'id' | 'code' | 'title' | 'domains' | 'skills' | '
   },
 ];
 
-/** Demo clients for the regular seed; the mockup fixture keeps prod's empty client column. JD-2026-001 stays internal. */
-const JD_CLIENTS: Record<string, string> = { 'jd-2026-004': 'Northwind Retail', 'jd-2026-003': 'Acme SaaS', 'jd-2026-002': 'MediCore Health' };
-const withClients = (jds: Jd[]): Jd[] => jds.map((j) => ({ ...j, client: JD_CLIENTS[j.id] ?? '' }));
+/**
+ * Demo clients for the regular seed (InApps builds products and dedicated teams for overseas clients; all names are
+ * fictional). The mockup fixture keeps prod's empty client column.
+ */
+const JD_CLIENTS: Record<string, string> = {
+  'jd-2026-004': 'Northwind Retail', 'jd-2026-003': 'Acme SaaS', 'jd-2026-002': 'MediCore Health', 'jd-2026-001': 'Corvo Warehouse Robotics',
+};
+/** Domain fixes for the regular seed only (JD_ROWS stays as the mockup fixture shows it): the robotics client is a logistics business. */
+const JD_DOMAINS: Record<string, string[]> = { 'jd-2026-001': ['Logistics', 'Mobile Applications'] };
+const withClients = (jds: Jd[]): Jd[] => jds.map((j) => ({ ...j, client: JD_CLIENTS[j.id] ?? '', domains: JD_DOMAINS[j.id] ?? j.domains }));
 
 export function buildJds(): Jd[] {
   return JD_ROWS.map((r) => ({
@@ -102,22 +114,47 @@ export function buildJds(): Jd[] {
   }));
 }
 
-/** Email templates live beside the prompts (id prefix `email-`); the System Config page splits them by that prefix. */
+/**
+ * Email templates live beside the prompts (id prefix `email-`); the System Config page splits them by that prefix.
+ * Each has an English (`subject` / `text`) and a Vietnamese (`subjectVi` / `textVi`) version; the system sends Vietnamese
+ * by default. Subjects use placeholders like the body ({{job}}); names and descriptions come from TEMPLATE_COPY.
+ */
 export function buildEmailTemplates(): Prompt[] {
-  const row = (id: string, name: string, description: string, text: string): Prompt =>
-    ({ id: `email-${id}`, name, description, text, updatedAt: '2026-03-10T09:00:00' });
-  const sign = '\n\nThe InTalent team';
+  type Copy = { subject: string; text: string };
+  const row = (id: string, en: Copy, vi: Copy): Prompt => {
+    const copy = TEMPLATE_COPY[`email-${id}`].en;
+    return {
+      id: `email-${id}`, name: copy.name, description: copy.description, subject: en.subject, text: en.text,
+      subjectVi: vi.subject, textVi: vi.text, updatedAt: '2026-03-10T09:00:00',
+    };
+  };
+  const sign = '\n\nBest regards,\nThe InApps recruitment team';
+  const ky = '\n\nTrân trọng,\nĐội ngũ tuyển dụng InApps';
   return [
-    row('application-received', 'Application Received', 'Sent when a candidate applies on the careers site',
-      `Hi {{name}},\n\nThanks for applying for {{job}}. We received your application and will be in touch soon.${sign}`),
-    row('interview-invite', 'Interview Invitation', 'Sent when an interview is scheduled',
-      `Hi {{name}},\n\nWe would like to invite you to an interview for {{job}}.\n\nTime: {{time}}\nWhere: {{place}}\n\nPlease reply to confirm.${sign}`),
-    row('offer', 'Offer Letter', 'Sent with the job offer',
-      `Hi {{name}},\n\nWe are happy to offer you the {{job}} position.\n\nSalary: {{salary}} (gross / month)\nStart date: {{startDate}}\n\nThis offer is valid until {{validUntil}}.\n\nAccept or decline online: {{portalLink}} (sign in with this email address), or simply reply to this email.${sign}`),
-    row('stage-update', 'Application Update', 'General update when the application moves forward',
-      `Hi {{name}},\n\nA quick update on your application for {{job}}: you are now at the {{stage}} step. We will be in touch with next steps.${sign}`),
-    row('rejection', 'Rejection', 'Sent when a candidate is moved to Rejected',
-      `Hi {{name}},\n\nThank you for your interest in {{job}}. We will not move forward this time, but we will keep your profile on file.${sign}`),
+    row('application-received',
+      { subject: 'Application received – {{job}}', text: `Hi {{name}},\n\nThanks for applying for {{job}}. We received your application and will be in touch soon.${sign}` },
+      { subject: 'Xác nhận đã nhận hồ sơ – {{job}}', text: `Chào anh/chị {{name}},\n\nCảm ơn anh/chị đã ứng tuyển vị trí {{job}} tại InApps. Chúng tôi đã nhận được hồ sơ và sẽ liên hệ lại với anh/chị trong thời gian sớm nhất.${ky}` }),
+    row('interview-invite',
+      { subject: 'Interview invitation – {{job}}', text: `Hi {{name}},\n\nWe would like to invite you to an interview for {{job}}.\n\nTime: {{time}}\nWhere: {{place}}\n\nPlease reply to confirm.${sign}` },
+      { subject: 'Thư mời phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nCảm ơn anh/chị đã quan tâm đến vị trí {{job}}. InApps trân trọng mời anh/chị tham gia buổi phỏng vấn:\n\nThời gian: {{time}}\nĐịa điểm / link họp: {{place}}\n\nAnh/chị vui lòng phản hồi email này để xác nhận tham dự. Nếu khung giờ trên chưa phù hợp, anh/chị cứ báo lại để chúng tôi sắp xếp thời gian khác.${ky}` }),
+    row('interview-reschedule',
+      { subject: 'Interview rescheduled – {{job}}', text: `Hi {{name}},\n\nYour interview for {{job}} has been moved.\n\nPrevious time: {{oldTime}}\nNew time: {{time}}\nWhere: {{place}}\n\nSorry for the change. Please reply to confirm the new time.${sign}` },
+      { subject: 'Thay đổi lịch phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nBuổi phỏng vấn vị trí {{job}} của anh/chị đã được dời sang thời gian mới:\n\nThời gian cũ: {{oldTime}}\nThời gian mới: {{time}}\nĐịa điểm / link họp: {{place}}\n\nMong anh/chị thông cảm cho sự thay đổi này và phản hồi email để xác nhận lịch mới giúp chúng tôi.${ky}` }),
+    row('interview-thanks',
+      { subject: 'Thank you for interviewing – {{job}}', text: `Hi {{name}},\n\nThank you for taking the time to meet us for your interview ({{round}}) for {{job}}. We are reviewing the feedback and will let you know the outcome soon.${sign}` },
+      { subject: 'Cảm ơn anh/chị đã tham gia phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nCảm ơn anh/chị đã dành thời gian tham gia buổi {{round}} cho vị trí {{job}}. Hội đồng phỏng vấn đang tổng hợp đánh giá và chúng tôi sẽ thông báo kết quả đến anh/chị trong thời gian sớm nhất.${ky}` }),
+    row('round-passed',
+      { subject: 'You passed the interview round – {{job}}', text: `Hi {{name}},\n\nGood news: you passed your interview ({{round}}) for {{job}}.\n\nNext step: {{nextStep}}\n\nWe will be in touch with the details soon.${sign}` },
+      { subject: 'Chúc mừng anh/chị đã vượt qua vòng phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nChúc mừng anh/chị đã vượt qua vòng {{round}} cho vị trí {{job}}.\n\nBước tiếp theo: {{nextStep}}\n\nChúng tôi sẽ sớm liên hệ để gửi thông tin chi tiết.${ky}` }),
+    row('offer',
+      { subject: 'Job offer – {{job}}', text: `Hi {{name}},\n\nWe are happy to offer you the {{job}} position.\n\nSalary: {{salary}} (gross / month)\nStart date: {{startDate}}\n\nThis offer is valid until {{validUntil}}.\n\nAccept or decline online: {{portalLink}} (sign in with this email address), or simply reply to this email.${sign}` },
+      { subject: 'Thư mời nhận việc – {{job}}', text: `Chào anh/chị {{name}},\n\nInApps rất vui mừng gửi đến anh/chị lời mời nhận việc cho vị trí {{job}}.\n\nMức lương: {{salary}} (gross / tháng)\nNgày bắt đầu: {{startDate}}\n\nLời mời này có hiệu lực đến hết ngày {{validUntil}}.\n\nAnh/chị có thể chấp nhận hoặc từ chối trực tuyến tại {{portalLink}} (đăng nhập bằng địa chỉ email này), hoặc trả lời trực tiếp email này.${ky}` }),
+    row('stage-update',
+      { subject: 'Application update – {{job}}', text: `Hi {{name}},\n\nA quick update on your application for {{job}}: you are now at the {{stage}} step. We will be in touch with next steps.${sign}` },
+      { subject: 'Cập nhật tình trạng hồ sơ – {{job}}', text: `Chào anh/chị {{name}},\n\nChúng tôi xin cập nhật tình trạng hồ sơ ứng tuyển vị trí {{job}} của anh/chị: hồ sơ hiện đang ở bước {{stage}}. Chúng tôi sẽ liên hệ với anh/chị về các bước tiếp theo.${ky}` }),
+    row('rejection',
+      { subject: 'Your application – {{job}}', text: `Hi {{name}},\n\nThank you for your interest in {{job}}. We will not move forward this time, but we will keep your profile on file.${sign}` },
+      { subject: 'Kết quả ứng tuyển – {{job}}', text: `Chào anh/chị {{name}},\n\nCảm ơn anh/chị đã quan tâm và dành thời gian cho vị trí {{job}} tại InApps. Sau khi cân nhắc kỹ, rất tiếc lần này chúng tôi chưa thể tiếp tục cùng anh/chị. Chúng tôi sẽ lưu hồ sơ của anh/chị và liên hệ khi có cơ hội phù hợp hơn.\n\nChúc anh/chị nhiều thành công.${ky}` }),
   ];
 }
 
@@ -173,48 +210,59 @@ function buildTaxonomy(candidates: Candidate[]): TaxonomyItem[] {
   ];
 }
 
+/**
+ * The InApps hiring team: Hòa leads recruitment (approvals, offers, the candidate portal contact), Tiên is the main
+ * recruiter, and Huy / Linh / Chau / Tam are the rest of the recruiting desk. Thu (Delivery Manager) and Nam
+ * (Engineering Manager) are the hiring managers; Quang is a senior engineer who interviews.
+ */
 const USER_ROWS: Array<[id: string, name: string, email: string, role: string]> = [
   ['u-admin', 'Super Admin', 'admin@company.demo', 'Super Admin'],
-  ['u-thu', 'Mai Anh Thu', 'thu.mai@company.demo', 'Recruitment Lead'],
+  ['u-hoa', 'Hòa Đặng', 'hoa.dang@company.demo', 'Recruitment Lead'],
+  ['u-tien', 'Tiên Nguyễn', 'tien.nguyen@company.demo', 'Recruiter'],
   ['u-huy', 'Pham Gia Huy', 'huy.pham@company.demo', 'Recruiter'],
   ['u-linh', 'Do Khanh Linh', 'linh.do@company.demo', 'Recruiter'],
-  ['u-nam', 'Vu Hoang Nam', 'nam.vu@company.demo', 'Hiring Manager'],
-  ['u-tam', 'Bui Thanh Tam', 'tam.bui@company.demo', 'Recruitment Lead'],
-  ['u-quang', 'Ly Quoc Quang', 'quang.ly@company.demo', 'Interviewer'],
   ['u-chau', 'Dang Minh Chau', 'chau.dang@company.demo', 'Recruiter'],
+  ['u-tam', 'Bui Thanh Tam', 'tam.bui@company.demo', 'Recruiter'],
+  ['u-thu', 'Mai Anh Thu', 'thu.mai@company.demo', 'Hiring Manager'],
+  ['u-nam', 'Vu Hoang Nam', 'nam.vu@company.demo', 'Hiring Manager'],
+  ['u-quang', 'Ly Quoc Quang', 'quang.ly@company.demo', 'Interviewer'],
 ];
-const STAFF = USER_ROWS.slice(1).map((u) => u[0]);
-/** The recruiters the Dashboard compares; kept out of STAFF so the rng-driven seed stays unchanged. */
-const DASHBOARD_RECRUITER_ROWS: Array<[id: string, name: string, email: string, role: string]> = [
-  ['u-hoa', 'Hòa Đặng', 'hoa.dang@company.demo', 'Recruiter'],
-  ['u-tien', 'Tiên Nguyễn', 'tien.nguyen@company.demo', 'Recruiter'],
-];
-export const DASHBOARD_RECRUITERS = DASHBOARD_RECRUITER_ROWS.map((u) => u[0]);
+/**
+ * Who uploads CVs and adds candidates to pipelines: the recruiting desk, Tiên most often (one rng draw per pick
+ * whatever the list, so the rest of the seed draws the same numbers).
+ */
+const RECRUITING = ['u-tien', 'u-hoa', 'u-tien', 'u-huy', 'u-tien', 'u-linh', 'u-chau', 'u-tam'];
+/** Who comments on and rates applications: recruiters plus the hiring managers and the interviewer. */
+const REVIEWERS = ['u-tien', 'u-nam', 'u-hoa', 'u-quang', 'u-thu', 'u-huy', 'u-linh'];
+/** The recruiters the Dashboard compares: the HR lead, the main recruiter and three more for contrast. */
+export const DASHBOARD_RECRUITERS = ['u-hoa', 'u-tien', 'u-huy', 'u-linh', 'u-chau'];
 
 function buildUsers(clock: Clock): User[] {
-  return [...USER_ROWS, ...DASHBOARD_RECRUITER_ROWS].map(([id, name, email, role], i) => ({
+  return USER_ROWS.map(([id, name, email, role], i) => ({
     id, name, email, role, status: 'Active', createdAt: clock.daysAgo(300 - i * 20).slice(0, 10),
   }));
 }
 
-const JOB_ROWS: Array<[id: string, jdId: string, title: string, status: Job['status'], department: string, level: string]> = [
-  ['job-1', 'jd-2026-002', 'Senior Frontend Developer', 'open', 'Engineering', 'Senior'],
-  ['job-2', 'jd-2026-003', 'Tech Lead / Senior Engineer', 'open', 'Engineering', 'Lead'],
-  ['job-3', 'jd-2026-001', 'Senior Flutter & Java Engineer', 'open', 'Engineering', 'Senior'],
-  ['job-4', 'jd-2026-004', 'Senior Growth Marketing Lead', 'open', 'Marketing', 'Senior'],
-  ['job-5', 'jd-2026-001', 'Mobile Engineer (Flutter)', 'pending_approval', 'Engineering', 'Middle'],
-  ['job-6', 'jd-2026-004', 'Growth Marketing Manager', 'closed', 'Marketing', 'Middle'],
+type JobRow = [id: string, jdId: string, title: string, status: Job['status'], department: string, level: string, location: string, hiringManager: string];
+/** InApps offices are in Ho Chi Minh City and Da Nang; some client teams work remotely. */
+const JOB_ROWS: JobRow[] = [
+  ['job-1', 'jd-2026-002', 'Senior Frontend Developer', 'open', 'Engineering', 'Senior', 'Ho Chi Minh City', 'u-thu'],
+  ['job-2', 'jd-2026-003', 'Tech Lead / Senior Engineer', 'open', 'Engineering', 'Lead', 'Remote', 'u-nam'],
+  ['job-3', 'jd-2026-001', 'Senior Flutter & Java Engineer', 'open', 'Engineering', 'Senior', 'Da Nang', 'u-thu'],
+  // Marketing roles belong to InApps' digital-marketing team; the HR lead stands in as their hiring manager.
+  ['job-4', 'jd-2026-004', 'Senior Growth Marketing Lead', 'open', 'Marketing', 'Senior', 'Ho Chi Minh City', 'u-hoa'],
+  ['job-5', 'jd-2026-001', 'Mobile Engineer (Flutter)', 'pending_approval', 'Engineering', 'Middle', 'Da Nang', 'u-nam'],
+  ['job-6', 'jd-2026-004', 'Growth Marketing Manager', 'closed', 'Marketing', 'Middle', 'Ho Chi Minh City', 'u-hoa'],
 ];
 
 function buildJobs(clock: Clock): Job[] {
-  return JOB_ROWS.map(([id, jdId, title, status, department, level], i) => ({
-    id, jdId, title, department, level, status,
-    location: i % 2 ? 'Ho Chi Minh City' : 'Hanoi',
+  return JOB_ROWS.map(([id, jdId, title, status, department, level, location, hiringManager], i) => ({
+    id, jdId, title, department, level, status, location,
     employment: 'Full-time',
     stageSla: { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 3 },
     // Only published jobs carry an open date; job-5 still waits for approval.
     ...(isPublished(status) ? { openedAt: clock.daysAgo(90 - i * 10) } : {}),
-    hiringManager: i % 2 ? 'u-nam' : 'u-thu',
+    hiringManager,
     ...JOB_EXTRAS[i],
     ...urgency(i, clock),
     ...(JOB_CAMPAIGN[id] ? { campaignId: JOB_CAMPAIGN[id] } : {}),
@@ -231,7 +279,7 @@ function urgency(i: number, clock: Clock): Partial<Job> {
   return [
     { hiringPriority: 'critical', targetHiringDate: due(25), urgencyReason: 'Client project starts next month and needs two more frontend devs.' },
     { hiringPriority: 'high', targetHiringDate: due(45) },
-    { hiringPriority: 'urgent', targetHiringDate: due(-5), urgencyReason: 'Mobile team is short after two resignations. Approved by CTO.' },
+    { hiringPriority: 'urgent', targetHiringDate: due(-5), urgencyReason: 'Corvo adds a second warehouse site in January; the mobile squad needs three more engineers. Approved by the Delivery Director.' },
     { hiringPriority: 'normal', targetHiringDate: due(60) },
     { hiringPriority: 'normal', targetHiringDate: due(90) },
     { hiringPriority: 'normal', targetHiringDate: due(-20) },
@@ -241,29 +289,31 @@ function urgency(i: number, clock: Clock): Partial<Job> {
 const MIL = 1_000_000;
 /** Salary, collaborators and application questions per JOB_ROWS index (no rng draws, so the rest of the seed is unchanged). */
 const JOB_EXTRAS: Array<Partial<Job>> = [
-  { workplace: 'hybrid', headcount: 2, salaryMin: 40 * MIL, salaryMax: 60 * MIL, currency: 'VND', showSalary: true, collaborators: ['u-huy', 'u-linh', 'u-hoa'],
+  { workplace: 'hybrid', headcount: 2, salaryMin: 40 * MIL, salaryMax: 60 * MIL, currency: 'VND', showSalary: true, collaborators: ['u-tien', 'u-huy'],
     questions: [
       { id: 'q-notice', label: 'What is your notice period?', type: 'text', required: false },
       { id: 'q-onsite', label: 'Can you work onsite 3 days a week?', type: 'yesno', required: false },
     ] },
-  { workplace: 'remote', headcount: 1, salaryMin: 75 * MIL, salaryMax: 110 * MIL, currency: 'VND', showSalary: false, collaborators: ['u-huy', 'u-tien'],
+  { workplace: 'remote', headcount: 1, salaryMin: 75 * MIL, salaryMax: 110 * MIL, currency: 'VND', showSalary: false, collaborators: ['u-tien', 'u-linh'],
     questions: [
       { id: 'q-lead', label: 'How many engineers have you led?', type: 'text', required: true },
       { id: 'q-english', label: 'Are you comfortable working in English daily?', type: 'yesno', required: true },
     ] },
-  { workplace: 'onsite', headcount: 3, salaryMin: 35 * MIL, salaryMax: 50 * MIL, currency: 'VND', showSalary: true, collaborators: ['u-linh', 'u-hoa'], questions: [] },
+  { workplace: 'hybrid', headcount: 3, salaryMin: 35 * MIL, salaryMax: 50 * MIL, currency: 'VND', showSalary: true, collaborators: ['u-tien', 'u-linh'], questions: [] },
   { workplace: 'hybrid', headcount: 1, salaryMin: 30 * MIL, salaryMax: 45 * MIL, currency: 'VND', showSalary: true, collaborators: ['u-chau', 'u-tien'], questions: [] },
-  { workplace: 'onsite', headcount: 2, collaborators: ['u-huy', 'u-hoa'], education: 'college', approval: { requestedBy: 'u-huy', requestedAt: '' } },
-  { workplace: 'onsite', headcount: 1, collaborators: ['u-chau', 'u-tien'] },
+  { workplace: 'hybrid', headcount: 2, collaborators: ['u-tien', 'u-huy'], education: 'college', approval: { requestedBy: 'u-tien', requestedAt: '' } },
+  { workplace: 'onsite', headcount: 1, collaborators: ['u-chau', 'u-tam'] },
 ];
 
 /**
  * Two candidates with a login (one in Interview, one at Offer), each with CV versions; the first also has
  * pending proposals so the HR review flow can be demoed straight away. Deterministic, no rng.
  */
-function withCandidateAccounts(candidates: Candidate[], apps: Application[], clock: Clock): { candidates: Candidate[]; users: User[] } {
+function withCandidateAccounts(candidates: Candidate[], apps: Application[], clock: Clock, suggests?: (c: Candidate) => boolean): { candidates: Candidate[]; users: User[] } {
   const withEmail = (a: Application) => !!candidates.find((c) => c.id === a.candidateId)?.email;
-  const pickFor = (stage: Stage) => apps.find((a) => a.stage === stage && withEmail(a))?.candidateId;
+  // Prefer someone the portal's "Jobs for you" has an open job to suggest to, so that block has something to show.
+  const suggested = (a: Application) => !!suggests?.(candidates.find((c) => c.id === a.candidateId)!);
+  const pickFor = (stage: Stage) => (apps.find((a) => a.stage === stage && withEmail(a) && suggested(a)) ?? apps.find((a) => a.stage === stage && withEmail(a)))?.candidateId;
   // The Offer login needs a sent offer so accept / decline can be demoed (fall back to any Offer card).
   // and only one offer, so the portal shows a single Accept / Decline.
   const offersOf = (cid: string) => apps.filter((a) => a.candidateId === cid && a.offer).length;
@@ -306,7 +356,10 @@ function withAiEvaluations(apps: Application[], candidates: Candidate[], jobs: J
   });
 }
 
-function withHiringRecords(apps: Application[], clock: Clock): Application[] {
+/** The hiring manager of each core job; interviews alternate between that manager and the interviewer. */
+const HM_OF: Record<string, string> = Object.fromEntries(JOB_ROWS.map((r) => [r[0], r[7]]));
+
+function withHiringRecords(apps: Application[], clock: Clock, managers: Record<string, string> = HM_OF): Application[] {
   const at = (hoursFromNow: number) => {
     const d = new Date(Date.parse(clock.iso(hoursFromNow)));
     d.setMinutes(0, 0, 0);
@@ -314,7 +367,7 @@ function withHiringRecords(apps: Application[], clock: Clock): Application[] {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   };
   return apps.map((a, i) => {
-    const interviewer = STAFF[i % STAFF.length];
+    const interviewer = i % 2 ? 'u-quang' : managers[a.jobId] ?? 'u-nam';
     const past = (n: number): Interview => ({
       id: `int-${a.id}-${n}`, round: n === 1 ? 'Technical interview' : 'Final interview', at: at(-24 * (6 - n)),
       durationMin: 60, mode: n === 1 ? 'online' : 'onsite', place: n === 1 ? 'https://meet.example.com/intalent' : 'Meeting room 3',
@@ -327,7 +380,7 @@ function withHiringRecords(apps: Application[], clock: Clock): Application[] {
     });
     const offer = (status: Offer['status']): Offer => ({
       salary: 45 * MIL, currency: 'VND', startDate: clock.daysAgo(-21).slice(0, 10), contract: 'Full-time',
-      validUntil: clock.daysAgo(-5).slice(0, 10), status, createdBy: 'u-thu', updatedAt: clock.daysAgo(2),
+      validUntil: clock.daysAgo(-5).slice(0, 10), status, createdBy: 'u-hoa', updatedAt: clock.daysAgo(2),
       sentAt: clock.daysAgo(2), ...(status === 'accepted' ? { respondedAt: clock.daysAgo(1) } : {}),
     });
     if (a.stage === 'interview') {
@@ -340,7 +393,7 @@ function withHiringRecords(apps: Application[], clock: Clock): Application[] {
     if (a.stage === 'offer') return { ...a, interviews: [past(1), past(2)], offer: offer(i % 2 ? 'sent' : 'draft') };
     if (a.stage === 'hired') {
       return { ...a, interviews: [past(1), past(2)], offer: offer('accepted'),
-        ...(i % 2 ? { handoff: { at: clock.daysAgo(1), by: 'u-thu', target: HANDOFF_TARGET } } : {}) };
+        ...(i % 2 ? { handoff: { at: clock.daysAgo(1), by: 'u-hoa', target: HANDOFF_TARGET } } : {}) };
     }
     return a;
   });
@@ -360,40 +413,42 @@ function buildCampaigns(clock: Clock): Campaign[] {
     made.push({ ...c, code: nextCampaignCode(made, createdAt), createdAt });
   };
   make({
-    id: 'camp-1', name: 'Frontend Summer Push', owner: 'u-huy',
-    priority: 'high', description: 'Fill the frontend seats the client project needs before Q1.',
+    id: 'camp-1', name: 'Frontend Q4 Ramp-up', owner: 'u-tien',
+    priority: 'high', description: 'Staff the MediCore Health web squad before the project kicks off in January.',
     goals: { targetApplicants: 40, budget: 60_000_000, currency: 'VND' },
     start: day(40), end: day(-20), applicationDeadline: day(-10), status: 'active', stats: { views: 1240 },
   }, 42);
   make({
-    id: 'camp-2', name: 'Mobile Talent Hunt', owner: 'u-linh', priority: 'urgent',
+    id: 'camp-2', name: 'Corvo Mobile Squad', owner: 'u-tien', priority: 'urgent',
+    description: 'Flutter engineers for the Corvo Warehouse Robotics team in Da Nang.',
     goals: { targetApplicants: 25 },
     // Still active after its end date: the detail page offers to mark it completed.
     start: day(25), end: day(3), status: 'active', stats: { views: 860 },
   }, 27);
   make({
-    id: 'camp-3', name: 'Growth Marketing Referral', owner: 'u-chau',
+    id: 'camp-3', name: 'Growth Marketing Referral', owner: 'u-hoa',
     goals: { targetApplicants: 15, budget: 38_000_000, currency: 'VND' },
     start: day(70), end: day(10), status: 'completed', stats: { views: 410 },
   }, 72);
   make({
-    id: 'camp-4', name: 'Graduate Program 2027', owner: 'u-huy', priority: 'medium',
+    id: 'camp-4', name: 'Fresher Program 2027', owner: 'u-hoa', priority: 'medium',
+    description: 'Yearly intake of fresh graduates and interns for the Ho Chi Minh City and Da Nang offices.',
     goals: { targetApplicants: 60 },
     start: day(-15), end: day(-75), applicationDeadline: day(-60), status: 'scheduled', stats: { views: 0 },
   }, 3);
   make({
-    id: 'camp-5', name: 'Winter Internship', owner: 'u-linh',
+    id: 'camp-5', name: 'Year-end Referral Drive', owner: 'u-linh',
     goals: {},
     start: day(-30), end: day(-90), status: 'draft', stats: { views: 0 },
   }, 1);
   make({
-    id: 'camp-6', name: 'Q4 Support Mass Hiring', owner: 'u-chau', priority: 'low',
-    description: 'Cancelled: the support team was outsourced.',
+    id: 'camp-6', name: 'QA Ramp-up – Acme SaaS', owner: 'u-chau', priority: 'low',
+    description: 'Cancelled: the client postponed the new QA team to next year.',
     goals: { budget: 20_000_000, currency: 'VND' },
     start: day(20), end: day(-40), status: 'cancelled', stats: { views: 120 },
   }, 22);
   make({
-    id: 'camp-7', name: 'Marketing Leads Q4', owner: 'u-huy',
+    id: 'camp-7', name: 'Digital Marketing Leads Q4', owner: 'u-huy',
     goals: {},
     start: day(14), end: day(-30), status: 'paused', stats: { views: 95 },
   }, 15);
@@ -402,7 +457,7 @@ function buildCampaigns(clock: Clock): Campaign[] {
 
 /** Unique-contact generator shared by candidates and notes. */
 function contactFactory(rng: Rng) {
-  const emails = new Set<string>([...USER_ROWS, ...DASHBOARD_RECRUITER_ROWS].map((u) => normalizeEmail(u[2])));
+  const emails = new Set<string>(USER_ROWS.map((u) => normalizeEmail(u[2])));
   const phones = new Set<string>();
   return {
     email(first: string, last: string): string {
@@ -429,6 +484,19 @@ const SENIORITY_WEIGHTED = [
   'Lead', 'Lead', 'Principal', 'Architect',
 ];
 
+/**
+ * Re-titled candidates (by index), no rng: the drawn mix had more DevOps engineers and tech leads than an outsourcing
+ * pool really holds, and too few backend / frontend / mobile developers for the jobs' applicants. Their skills follow the
+ * new title (withProfiles picks the role's stack).
+ */
+const RETITLE: Record<number, string> = {
+  16: 'Backend Developer', 78: 'Backend Developer', 125: 'Backend Developer', 34: 'Backend Developer',
+  86: 'Backend Developer', 120: 'Backend Developer', 117: 'Backend Developer',
+  57: 'Frontend Developer', 139: 'Frontend Developer',
+  97: 'Full-stack Developer', 107: 'Full-stack Developer',
+  54: 'Mobile Developer',
+};
+
 function buildCandidates(rng: Rng, count: number, contacts: Contacts, clock: Clock): Candidate[] {
   const names = new Set<string>();
   return Array.from({ length: count }, (_, i) => {
@@ -440,7 +508,9 @@ function buildCandidates(rng: Rng, count: number, contacts: Contacts, clock: Clo
       full = `${last} ${mid} ${first}`;
     } while (names.has(full));
     names.add(full);
-    const title = pick(rng, TITLES);
+    // One draw per candidate as always; a few are re-titled so the developer roles the jobs hire for have enough people.
+    const drawnTitle = pick(rng, TITLES);
+    const title = RETITLE[i] ?? drawnTitle;
     const seniority = pick(rng, SENIORITY_WEIGHTED);
     const skills = sample(rng, SKILLS, int(rng, 3, 8));
     return {
@@ -456,7 +526,7 @@ function buildCandidates(rng: Rng, count: number, contacts: Contacts, clock: Clo
       domains: sample(rng, DOMAINS, int(rng, 1, 3)),
       tags: rng() < 0.3 ? sample(rng, TAGS, 1) : [],
       groups: rng() < 0.25 ? sample(rng, GROUPS, 1) : [],
-      cvOwner: pick(rng, STAFF),
+      cvOwner: pick(rng, RECRUITING),
       source: pick(rng, [SOURCE_CV_UPLOAD, SOURCE_CAREERS, SOURCE_REFERRAL, SOURCE_MANUAL]),
       inTalentPool: true as const,
       createdAt: clock.daysAgo(int(rng, 1, 200)),
@@ -474,9 +544,16 @@ const EMPLOYMENT_SETS: EmploymentType[][] = [['fulltime'], ['fulltime', 'contrac
  * the demo stays the same): most candidates consented, a few lack a phone or English level, some CVs
  * are over a year old, and some AI parses have low-confidence fields awaiting HR review.
  */
+/**
+ * Candidates added in the last few days (index → hours before the seed clock), so the pool's "Added: this week / this
+ * month" filters and the newest-first sort show fresh profiles on whatever day the demo runs. All are DevOps, data or
+ * design profiles, roles no seeded job takes applicants for, so no application predates its candidate.
+ */
+const RECENT_HOURS: Record<number, number> = { 0: 1, 6: 5, 32: 26, 67: 50, 103: 75, 21: 120 };
+
 function withQualityVariety(candidates: Candidate[], clock: Clock): Candidate[] {
   return candidates.map((c, i) => {
-    const createdAt = i % 20 === 9 ? clock.daysAgo(380 + i) : c.createdAt;
+    const createdAt = RECENT_HOURS[i] !== undefined ? clock.iso(-RECENT_HOURS[i]) : i % 20 === 9 ? clock.daysAgo(380 + i) : c.createdAt;
     return {
       ...c,
       createdAt,
@@ -510,6 +587,19 @@ const STAGE_COUNTS: Record<Stage, number> = {
   new: 13, ai_screening: 0, screening: 11, interview: 10, assessment: 0, final_interview: 0, custom_1: 0, custom_2: 0, custom_3: 0, custom_4: 0, custom_5: 0, custom_6: 0, offer: 5, hired: 4, rejected: 6, withdrawn: 0,
 };
 
+/**
+ * The candidate from index `from` on (wrapping) whose title fits the job and who has not applied to it yet, preferring
+ * people with no application so far so the applicants spread over the pool. No rng.
+ */
+function fittingCandidate(candidates: Candidate[], from: number, job: Job, pairs: Set<string>, applied: Set<string>): Candidate {
+  const order = candidates.map((_, k) => candidates[(from + k) % candidates.length]);
+  const free = order.filter((c) => !pairs.has(`${c.id}|${job.id}`));
+  const open = free.filter((c) => fitsJob(c.title, job));
+  // Another rng can draw too few people for a role; it then falls back to the job's field, then to the drawn candidate.
+  const field = free.filter((c) => titleFamily(c.title) === departmentFamily(job.department));
+  return open.find((c) => !applied.has(c.id)) ?? open[0] ?? field[0] ?? free[0];
+}
+
 function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campaigns: Campaign[], clock: Clock) {
   const openJobs = jobs.filter((j) => j.status === 'open');
   const closedJob = jobs.find((j) => j.status === 'closed')!;
@@ -517,16 +607,22 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
   const apps: Application[] = [];
   const activities: Activity[] = [];
   const pairs = new Set<string>();
+  const drawnPairs = new Set<string>();
+  const applied = new Set<string>();
 
   stages.forEach((stage, i) => {
     // Finished outcomes sometimes belong to the closed job.
     const jobPool = (stage === 'hired' || stage === 'rejected') && rng() < 0.5 ? [closedJob] : openJobs;
-    let cand: Candidate, job: Job;
+    let drawn: Candidate, job: Job;
     do {
-      cand = pick(rng, candidates);
+      drawn = pick(rng, candidates);
       job = pick(rng, jobPool);
-    } while (pairs.has(`${cand.id}|${job.id}`));
+    } while (drawnPairs.has(`${drawn.id}|${job.id}`));
+    drawnPairs.add(`${drawn.id}|${job.id}`);
+    // Same draws as before; the applicant is then the first candidate from the drawn one on whose role fits the job.
+    const cand = fittingCandidate(candidates, candidates.indexOf(drawn), job, pairs, applied);
     pairs.add(`${cand.id}|${job.id}`);
+    applied.add(cand.id);
 
     const camps = campaigns.filter((c) => SEEDED_TRAFFIC[c.id]?.includes(job.id));
     const r = rng();
@@ -538,7 +634,7 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
       // A campaign applicant's source is the campaign name. rng() stands in for the former channel pick so later seed draws stay the same.
       : campaign && rng() >= 0 ? campaign.name
       : SOURCE_MANUAL;
-    const addedBy = pick(rng, STAFF);
+    const addedBy = pick(rng, RECRUITING);
 
     const path: Stage[] = stage === 'rejected'
       ? [...LEGACY_PATH.slice(0, int(rng, 1, 3)), 'rejected']
@@ -558,7 +654,7 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
     const last = history[history.length - 1];
     const id = `app-${String(i + 1).padStart(3, '0')}`;
     const comments: ApplicationComment[] =
-      stage === 'new' ? [] : [{ by: pick(rng, STAFF), at: last.at, text: pick(rng, COMMENTS) }];
+      stage === 'new' ? [] : [{ by: pick(rng, REVIEWERS), at: last.at, text: pick(rng, COMMENTS) }];
     // Same rng draw as before; the commenting teammate is also the rater.
     const ratings: ApplicationRating[] =
       stage === 'new' ? [] : [{ by: comments[0].by, stars: int(rng, 2, 5), at: last.at }];
@@ -611,7 +707,7 @@ function buildNotes(rng: Rng, contacts: Contacts, clock: Clock): Note[] {
       name: `${last} ${pick(rng, MIDDLE_NAMES)} ${first}`,
       contact: i % 2 ? contacts.email(`${first}.note`, last) : contacts.phone(),
       text: pick(rng, NOTE_TEXTS),
-      createdBy: pick(rng, STAFF),
+      createdBy: pick(rng, RECRUITING),
       createdAt: clock.daysAgo(int(rng, 1, 30)),
     };
   });
@@ -642,14 +738,19 @@ export function buildSeed(rng: Rng = mulberry32(20261116), base: number = SEED_B
   const detailedJds = withJdDetails(jds);
   const taxonomy = buildTaxonomy(candidates);
   const applications = withAiEvaluations(withHiringRecords(apps, clock), candidates, jobs, jds, taxonomy);
-  const portal = withCandidateAccounts(candidates, applications, clock);
+  const postedJobs = withJobPosts(jobs, detailedJds);
+  const portal = withCandidateAccounts(candidates, applications, clock,
+    (c) => jobsForCandidate(c, { jobs: postedJobs, jds: detailedJds, taxonomy, applications }).length > 0);
   // The matching showcase candidates go on last: they draw no rng and change no seeded figure built above.
-  return withMatchShowcase(withFlowDetail(withDemoJobs({
+  // The InApps interview-process demo (two jobs, rounds with results) goes on after the flow detail it refines; the
+  // invitation emails are then re-written from the final interview records so their times always match.
+  // Then no interviewer is double-booked and no round falls on a weekend (the InApps cards are already placed).
+  const state = withMatchShowcase(withSeedInvites(withoutClashes(withInappsRounds(withFlowDetail(withDemoJobs({
     candidates: portal.candidates,
     applications,
     // Full job posts and JD details go on after the AI evaluations, so the seeded applicants and scores stay the same.
     // The showcase job goes on last so it draws no rng and has no applicants.
-    jobs: [...withJobPosts(jobs, detailedJds), buildShowcaseJob(clock.daysAgo)],
+    jobs: [...postedJobs, buildShowcaseJob(clock.daysAgo)],
     campaigns,
     notes,
     activities: [...created, ...activities, ...noted].sort((a, b) => a.at.localeCompare(b.at)),
@@ -660,5 +761,9 @@ export function buildSeed(rng: Rng = mulberry32(20261116), base: number = SEED_B
     chats: [],
     emails: [],
     ui: { lang: 'en', careersLang: 'vi', piiUnlocked: false },
-  }, base, (a) => withHiringRecords(a, clock)), base), base);
+  }, base, (a, js) => withHiringRecords(a, clock, Object.fromEntries(js.map((j) => [j.id, j.hiringManager])))), base), base), base, (a) => INAPPS_DEMO_JOBS.includes(a.jobId)), base), base);
+  // The workspace default pipeline starts as the InApps process (see domain/defaultPipeline).
+  // job-8 / job-9 run their own InApps rounds and SLAs: the demo's examples of jobs HR customized on purpose.
+  const marked = state.jobs.map((j) => (INAPPS_DEMO_JOBS.includes(j.id) ? { ...j, pipelineCustomized: true } : j));
+  return { ...state, jobs: marked, defaultPipeline: initialDefaultPipeline() };
 }

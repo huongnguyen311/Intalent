@@ -29,11 +29,18 @@ export function GroupHeader({ title, hint, action }: { title: string; hint?: str
   );
 }
 
-/** `hint` renders under the control as `${id}-hint`; point the control's aria-describedby at it. */
-export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
+/** Red "*" after a required field's label (as on the JD editor). Hidden from screen readers: the control carries aria-required. */
+export const RequiredMark = () => <span aria-hidden="true" data-testid="required-mark" className="text-red-500 ml-0.5">*</span>;
+
+/**
+ * `hint` renders under the control as `${id}-hint`; point the control's aria-describedby at it.
+ * `required` adds the "*" marker next to the label (outside the <label>, so its text stays the plain field name).
+ */
+export function Field({ id, label, error, hint, required, children }: { id: string; label: string; error?: string; hint?: string; required?: boolean; children: ReactNode }) {
+  const labelEl = <label htmlFor={id} className="text-xs font-semibold text-ink-muted">{label}</label>;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs font-semibold text-ink-muted">{label}</label>
+      {required ? <div className="flex items-baseline">{labelEl}<RequiredMark /></div> : labelEl}
       {children}
       {hint && <p id={`${id}-hint`} className="text-xs text-ink-muted">{hint}</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}

@@ -4,7 +4,10 @@ import { AppLayout } from '../../components/AppLayout';
 import { Pagination } from '../../components/Pagination';
 import type { Activity, ActivityType } from '../../domain/types';
 import { userName } from '../../domain/users';
-import { useT, type TKey } from '../../i18n/i18n';
+import { formatDateTime } from '../../i18n/dates';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
+import { actorLabel } from '../../domain/sources';
+import { activityTypeLabel } from '../../domain/displayLabels';
 import { useStore } from '../../store/store';
 import { useActivityDetail } from './useActivityDetail';
 
@@ -16,7 +19,7 @@ const TD = 'px-4 py-3 text-sm border-b border-hairline dark:border-dark-raised a
 /** Groups shown in the action filter; every ActivityType belongs to one. */
 const GROUPS: Record<string, ActivityType[]> = {
   candidate: ['candidate_created', 'candidate_merged', 'cv_parse_failed', 'candidate_updated', 'candidate_dnh_changed', 'candidate_self_update', 'suggestion_reviewed', 'owner_transferred', 'note_added', 'note_converted'],
-  application: ['added_to_pipeline', 'stage_changed', 'email_sent', 'ai_evaluated', 'interview_scheduled', 'interview_cancelled', 'scorecard_submitted', 'offer_updated', 'handed_off', 'handoff_revoked'],
+  application: ['added_to_pipeline', 'stage_changed', 'email_sent', 'ai_evaluated', 'interview_scheduled', 'interview_cancelled', 'interview_rescheduled', 'round_result', 'round_result_changed', 'scorecard_submitted', 'offer_updated', 'handed_off', 'handoff_revoked'],
   job: ['job_created', 'job_status_changed', 'job_approval_requested', 'job_approved', 'job_rejected'],
   jd: ['jd_created', 'jd_updated', 'jd_deleted'],
   campaign: ['campaign_created', 'campaign_updated', 'campaign_status_changed'],
@@ -26,14 +29,13 @@ const GROUPS: Record<string, ActivityType[]> = {
 };
 const groupOf = (type: ActivityType) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(type)) ?? 'candidate';
 
-const fmt = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-};
+/** "3 Dec 2026, 14:05" in English, "03/12/2026 14:05" in Vietnamese. */
+const fmt = (iso: string) => formatDateTime(iso);
 
 /** PRD 3.1 / BE-11: every important action (user, job, application, stage, privacy), newest first. */
 export function AuditLogPage() {
   const t = useT();
+  const [lang] = useLang();
   const activities = useStore((s) => s.activities);
   const users = useStore((s) => s.users);
   const candidates = useStore((s) => s.candidates);
@@ -91,7 +93,7 @@ export function AuditLogPage() {
           </select>
           <select aria-label={t('audit.filter.actor')} className={FIELD} value={actor} onChange={(e) => reset(setActor)(e.target.value)}>
             <option value="">{t('audit.filter.allActors')}</option>
-            {actors.map((id) => <option key={id} value={id}>{userName(users, id)}</option>)}
+            {actors.map((id) => <option key={id} value={id}>{actorLabel(userName(users, id), lang)}</option>)}
           </select>
           <span className="ml-auto text-sm text-ink-muted">{t('audit.count', { n: rows.length })}</span>
         </div>
@@ -110,9 +112,9 @@ export function AuditLogPage() {
               {shown.map((a, i) => (
                 <tr key={`${a.at}-${i}`} data-testid="audit-row">
                   <td className={`${TD} whitespace-nowrap text-ink-muted`}>{fmt(a.at)}</td>
-                  <td className={`${TD} whitespace-nowrap`}>{userName(users, a.by) || a.by}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{actorLabel(userName(users, a.by) || a.by, lang)}</td>
                   <td className={TD}>
-                    <span className="px-2 py-0.5 rounded-full bg-background-light dark:bg-white/5 text-xs font-bold whitespace-nowrap">{a.type.replace(/_/g, ' ')}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-background-light dark:bg-white/5 text-xs font-bold whitespace-nowrap">{activityTypeLabel(a.type, lang)}</span>
                   </td>
                   <td className={TD}>{target(a)}</td>
                   <td className={`${TD} text-slate-600 dark:text-gray-300`}>{detailOf(a)}</td>

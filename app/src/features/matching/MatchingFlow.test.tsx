@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeed } from '../../data/seed';
 import { useStore } from '../../store/store';
-import { ANALYZE_MS, JdMatchingPage } from './JdMatchingPage';
+import { ANALYZE_MS, autoMinScore, JdMatchingPage } from './JdMatchingPage';
 
 vi.mock('../../components/Toast', () => ({ toast: vi.fn(), Toaster: () => null }));
 
@@ -41,6 +41,21 @@ describe('JD Matching flow', () => {
     done();
     expect(screen.getByRole('combobox', { name: 'Min match score' })).toHaveValue('0');
     expect(screen.getAllByTestId('match-card').length).toBeGreaterThan(0);
+  });
+
+  it('opens on a threshold that has results and says when it was lowered automatically', () => {
+    for (const jd of useStore.getState().jds.filter((j) => j.status === 'Published')) {
+      const r = wrap(`/jd-matching?jd=${jd.id}`);
+      done();
+      expect(screen.queryByText('No candidates reach this score')).toBeNull();
+      const min = Number((screen.getByRole('combobox', { name: 'Min match score' }) as HTMLSelectElement).value);
+      expect([70, 60, 50]).toContain(min);
+      if (min < 70) expect(screen.getByText(`Threshold set to ≥ ${min}% automatically: no one reached 70% yet`)).toBeInTheDocument();
+      else expect(screen.queryByText(/automatically/)).toBeNull();
+      // The auto threshold is the default, so it is not flagged as a changed filter.
+      expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull();
+      r.unmount();
+    }
   });
 
   it('offers a lower threshold when nobody reaches the score', () => {
@@ -83,6 +98,17 @@ describe('JD Matching flow', () => {
     const card = cardOf('Lam Bao Ngoc')!;
     expect(within(card).getByText(/In pipeline ·/)).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Add to job/ })).toBeNull();
+  });
+
+  it("shows the job's own name for the stage it renamed", () => {
+    const s = useStore.getState();
+    const job = s.jobs.find((j) => j.jdId === 'jd-2026-002')!;
+    s.addToPipeline(top().id, job.id, { by: 'u-admin', source: 'Talent pool' } as never);
+    const stage = useStore.getState().applications.find((a) => a.candidateId === top().id && a.jobId === job.id)!.stage;
+    useStore.setState({ jobs: useStore.getState().jobs.map((j) => (j.id === job.id ? { ...j, stageNames: { ...j.stageNames, [stage]: 'Inbox (renamed)' } } : j)) });
+    wrap('/jd-matching?jd=jd-2026-002&min=0');
+    done();
+    expect(within(cardOf('Lam Bao Ngoc')!).getByText('In pipeline · Inbox (renamed)')).toBeInTheDocument();
   });
 
   it('header names the JD as plain text (no switcher), and English shows on the card', () => {
@@ -208,5 +234,15 @@ describe('JD Matching flow', () => {
     fireEvent.click(within(screen.getAllByTestId('match-card')[0]).getByRole('button', { name: /Add to job/ }));
     expect(screen.getByRole('dialog', { name: 'Add to Pipeline' })).toBeInTheDocument();
     expect(screen.queryByText('back')).toBeNull();
+  });
+});
+
+describe('autoMinScore', () => {
+  it('picks the highest preset up to 70 that has a result, else 50', () => {
+    expect(autoMinScore([82, 40])).toBe(70);
+    expect(autoMinScore([65, 40])).toBe(60);
+    expect(autoMinScore([55])).toBe(50);
+    expect(autoMinScore([30])).toBe(50);
+    expect(autoMinScore([])).toBe(50);
   });
 });

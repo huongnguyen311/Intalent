@@ -271,6 +271,26 @@ describe('Careers site', () => {
     expect(useStore.getState().candidates.find((c) => c.email === 'pham.test@example.com')?.linkedin).toBe('https://linkedin.com/in/pham');
   });
 
+  it('puts the CV upload first, before the name, email and phone it fills', () => {
+    renderAt(`/careers/${jobId}/apply`);
+    const cv = screen.getByLabelText(/^CV/);
+    const name = screen.getByLabelText('Full name');
+    expect(cv.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(cv, { target: { files: [new File(['x'], 'Tran_Van_Binh_CV.pdf')] } });
+    expect(screen.getByLabelText('Full name')).toHaveValue('Tran Van Binh');
+  });
+
+  it('shows job questions in Vietnamese on the Vietnamese site, falling back to the original wording', () => {
+    useStore.setState((st) => ({
+      ui: { ...st.ui, careersLang: 'vi' },
+      jobs: st.jobs.map((j) => (j.id === 'job-1' ? { ...j, questions: [...(j.questions ?? []), { id: 'q-x', label: 'Only English', type: 'text' as const, required: false }] } : j)),
+    }));
+    renderAt('/careers/job-1/apply');
+    expect(screen.getByLabelText(/^Thời gian báo nghỉ việc của bạn là bao lâu\?/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Only English/)).toBeInTheDocument();
+    expect(screen.queryByText(/What is your notice period/)).toBeNull();
+  });
+
   it('a picked CV prefills only empty fields', () => {
     renderAt(`/careers/${jobId}/apply`);
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Typed Name' } });

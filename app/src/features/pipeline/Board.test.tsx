@@ -331,3 +331,35 @@ describe('Board bulk actions and job pipeline config', () => {
     expect(screen.getByTestId('column-interview')).toBeInTheDocument();
   });
 });
+
+describe('round result on the card', () => {
+  const failedHr = () => {
+    const iv = {
+      id: 'iv-hr', round: 'Phỏng vấn HR', stage: 'interview' as const, at: '2026-11-20T10:00', durationMin: 30, mode: 'phone' as const, place: '',
+      interviewers: ['u-huy'], status: 'done' as const, scorecards: [], createdBy: 'u-thu',
+      result: { outcome: 'fail' as const, by: 'u-huy', at: '2026-11-20T12:00:00.000Z' },
+    };
+    useStore.setState((s) => ({ applications: s.applications.map((a) => (a.id === 'a1' ? { ...a, interviews: [iv] } : a)) }));
+  };
+
+  it('shows the latest round result as a small chip (app mode)', () => {
+    failedHr();
+    renderBoard();
+    const chip = within(card(names[0])).getByTestId('round-chip');
+    expect(chip).toHaveTextContent('Not passed');
+    expect(chip).toHaveAttribute('title', '1st Interview: Not passed');
+    // Cards without a result have no chip.
+    expect(within(card(names[1])).queryByTestId('round-chip')).toBeNull();
+  });
+
+  it('is hidden in the mockup fixture', () => {
+    failedHr();
+    window.history.pushState({}, '', '/?fixture=mockup');
+    try {
+      renderBoard();
+      expect(within(card(names[0])).queryByTestId('round-chip')).toBeNull();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+});

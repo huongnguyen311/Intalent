@@ -1,10 +1,11 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { AppLayout } from '../../components/AppLayout';
 import { ULTRA_LIMITS } from '../../domain/parseCv';
 import { SOURCE_ULTRA_UPLOAD } from '../../domain/sources';
 import { useShowNew } from '../../hooks';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
+import { takeUploadHandoff } from './handoff';
 import { showcaseRows } from './showcase';
 import { QueueRows, QueueSummary } from './QueueRows';
 import { LucideIcon } from './ultraIcons';
@@ -30,15 +31,24 @@ export function UltraUploadPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const showNew = useShowNew();
-  const { rows, running, lastRun, dismissResult, add, start, clear, resolve, retry } = useUploadQueue({
+  // Opens on an empty queue (or the files carried over from Standard); sample rows load only on "Show an example".
+  const { rows, running, lastRun, dismissResult, add, start, clear, resolve, retry, showExample } = useUploadQueue({
     limits: ULTRA_LIMITS,
     source: SOURCE_ULTRA_UPLOAD,
     concurrency: 20,
     autoStart: false,
-    // Sample rows show every queue state; the mockup (fixture mode) opens on an empty queue.
-    initialRows: () => (showNew ? showcaseRows(ULTRA_LIMITS, useStore.getState().candidates) : []),
+    // Bulk keeps its own report, separate from Standard's; the mockup fixture always opens empty.
+    persistKey: showNew ? 'bulk' : undefined,
   });
+  const loadExample = () => showExample(showcaseRows(ULTRA_LIMITS, useStore.getState().candidates));
   const hasQueued = rows.some((r) => r.status === 'queued');
+
+  // Files HR picked on Standard before switching here: queue them all (Bulk takes the same file types as Standard).
+  useEffect(() => {
+    const carried = takeUploadHandoff();
+    if (carried?.length) add(carried);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -54,8 +64,8 @@ export function UltraUploadPage() {
 
   if (showNew) {
     return (
-      <AppLayout title={t('nav.ultraUpload')} subtitle={t('upload.subtitle')}>
-        <UploadWorkspace mode="ultra" rows={rows} running={running} accept=".pdf,.docx" maxFiles={ULTRA_LIMITS.maxFiles} lastRun={lastRun} dismissResult={dismissResult} add={add} clear={clear} start={start} resolve={resolve} retry={retry} />
+      <AppLayout title={t('nav.uploadCvs')} subtitle={t('upload.subtitle')}>
+        <UploadWorkspace mode="ultra" rows={rows} running={running} accept=".pdf,.docx,.txt" maxFiles={ULTRA_LIMITS.maxFiles} lastRun={lastRun} dismissResult={dismissResult} add={add} clear={clear} start={start} resolve={resolve} retry={retry} onShowExample={loadExample} />
       </AppLayout>
     );
   }

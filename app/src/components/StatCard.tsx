@@ -37,9 +37,13 @@ const SOLID: Record<StatTone, string> = {
  * - `top`: thin tone strip along the top edge (Dashboard);
  * - `left`: tone strip down the left edge (Campaign detail);
  * - `solid`: solid icon tile (Users);
- * - `watermark`: a large faint icon in the bottom-right corner (Talent pool overview, Usage).
+ * - `watermark`: a large faint icon in the bottom-right corner (Talent pool overview, Usage);
+ * - `quiet`: no strip and a neutral icon tile, so a row of KPIs reads calm rather than colour-coded (Dashboard).
  */
-export type StatAccent = 'none' | 'top' | 'left' | 'solid' | 'watermark';
+export type StatAccent = 'none' | 'top' | 'left' | 'solid' | 'watermark' | 'quiet';
+
+/** Neutral icon tile for the `quiet` accent. */
+const QUIET = 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-gray-300';
 
 const SHELL =
   'relative block overflow-hidden rounded-xl border border-line bg-white px-4 pt-3 pb-3 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_4px_12px_-4px_rgba(16,24,40,0.08)] transition-shadow dark:border-dark-raised dark:bg-dark-surface';
@@ -68,7 +72,7 @@ export function StatCard({ icon, tone = 'primary', accent = 'none', label, value
     <div data-stat-card="" className="relative">
       <div className="flex items-center gap-2">
         {icon && (
-          <span aria-hidden="true" className={`material-symbols-outlined grid size-7 shrink-0 place-items-center rounded-lg text-[16px] ${accent === 'solid' ? `${SOLID[tone]} shadow-sm` : TONE[tone]}`}>{icon}</span>
+          <span aria-hidden="true" className={`material-symbols-outlined grid size-7 shrink-0 place-items-center rounded-lg text-[16px] ${accent === 'solid' ? `${SOLID[tone]} shadow-sm` : accent === 'quiet' ? QUIET : TONE[tone]}`}>{icon}</span>
         )}
         {/* Two lines tall so figures line up across a row even when one label wraps. */}
         <p className="flex min-h-7 min-w-0 items-center text-xs font-semibold leading-[14px] text-ink-muted dark:text-gray-400"><span className="line-clamp-2">{label}</span></p>

@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { isFixtureMode } from '../../data/fixtureMockup';
 import type { DashboardMetrics } from '../../domain/metrics';
+import { jobsInScope } from '../../domain/permissions';
 import { DEFAULT_PIPELINE, FIXED_START } from '../../domain/pipelineConfig';
+import { forwardOrder, STANDARD_ORDER } from '../../domain/rounds';
 import { stageLabel } from '../../domain/stages';
-import type { Stage } from '../../domain/types';
+import type { Job, Stage } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
+import { useMe } from '../../store/session';
+import { useStore } from '../../store/store';
 import { CAPTION } from './DashboardWidgets';
 
 type Step = { stage: Stage; reached: number; pass?: number };
@@ -23,6 +28,25 @@ export const MAX_BARS = 8;
  */
 function stepsOf(funnel: DashboardMetrics['recruitment']['funnel']): Step[] {
   const kept = funnel.filter((f, i) => CORE.has(f.stage) || f.reached !== funnel[i + 1]?.reached);
+  return kept.map((f, i) => {
+    const next = kept[i + 1];
+    return { ...f, pass: next && f.reached ? pct(next.reached, f.reached) : undefined };
+  });
+}
+
+/**
+ * The rounds the "Pass rate per round" table shows across jobs (passRateReport): New, every standard stage at least one
+ * of `jobs` runs, Hired. Undefined when there are no jobs to go by.
+ */
+export function funnelStages(jobs: Pick<Job, 'pipeline'>[]): Stage[] | undefined {
+  if (jobs.length === 0) return undefined;
+  const used = new Set(jobs.flatMap((j) => forwardOrder(j)));
+  return STANDARD_ORDER.filter((s) => used.has(s) || s === 'new' || s === 'hired');
+}
+
+/** App: exactly the table's rounds, so Assessment shows whenever a job runs it, even if everyone passed through it. */
+function stepsIn(funnel: DashboardMetrics['recruitment']['funnel'], order: Stage[]): Step[] {
+  const kept = funnel.filter((f) => order.includes(f.stage));
   return kept.map((f, i) => {
     const next = kept[i + 1];
     return { ...f, pass: next && f.reached ? pct(next.reached, f.reached) : undefined };
@@ -61,12 +85,21 @@ const rgb = ([r, g, b]: Rgb) => `rgb(${r},${g},${b})`;
  * count and share of the top sit right. The weakest step is called out in red.
  * Narrow screens, or more stages than fit, get the same data as a list of rows.
  */
-export function Funnel({ funnel }: { funnel: DashboardMetrics['recruitment']['funnel'] }) {
+export function Funnel({ funnel, jobs }: {
+  funnel: DashboardMetrics['recruitment']['funnel'];
+  /** The jobs the dashboard covers; defaults to the signed-in user's jobs. Sets the rounds shown (app only). */
+  jobs?: Pick<Job, 'pipeline'>[];
+}) {
   const t = useT();
   const [lang] = useLang();
   // Hovering a tier lifts it and fades the rest, so one stage can be read on its own.
   const [hover, setHover] = useState<number>();
-  const steps = stepsOf(funnel);
+  const fixture = isFixtureMode();
+  const me = useMe();
+  const allJobs = useStore((s) => s.jobs);
+  // App: the same rounds as the pass-rate table below; the mockup fixture keeps its own rule (stepsOf).
+  const order = useMemo(() => (fixture ? undefined : funnelStages(jobs ?? jobsInScope(me, allJobs))), [fixture, jobs, me, allJobs]);
+  const steps = order ? stepsIn(funnel, order) : stepsOf(funnel);
   const top = steps[0]?.reached ?? 0;
   if (top === 0) return <p className={CAPTION}>{t('dashboard.noApplications')}</p>;
 
@@ -108,6 +141,8 @@ export function Funnel({ funnel }: { funnel: DashboardMetrics['recruitment']['fu
         <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-4">info</span>
         <span>{t('dashboard.funnelBasis')}</span>
       </p>
+      {/* Across all jobs the tiers use the standard names; a job may call its columns something else on its own board. */}
+      {!isFixtureMode() && <p data-testid="funnel-standard-names" className={`mt-1 pl-5 ${CAPTION}`}>{t('dashboard.funnelStandardNames')}</p>}
 
       {/* Wide, up to MAX_BARS stages: the funnel shape, one tier per stage. */}
       {bars && (

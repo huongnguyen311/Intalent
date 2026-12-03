@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitsScorecardFrom } from '../domain/hiring';
+import { awaitsScorecardFrom, interviewTime } from '../domain/hiring';
 import { estimateYears } from '../domain/scoring';
 import { SOURCE_MANUAL } from '../domain/sources';
 import { buildSeed } from './seed';
@@ -38,10 +38,28 @@ describe('seed detail: every flow has demo data', () => {
 
   it('has an email log with every template, matching email_sent activities', () => {
     expect(new Set(s.emails.map((e) => e.templateId))).toEqual(new Set([
-      'email-application-received', 'email-stage-update', 'email-interview-invite', 'email-offer', 'email-rejection',
+      'email-application-received', 'email-stage-update', 'email-interview-invite', 'email-interview-reschedule', 'email-offer', 'email-rejection',
     ]));
-    expect(s.emails.every((e) => !/\{\{\w+\}\}/.test(e.body))).toBe(true);
+    expect(s.emails.every((e) => !/\{\{\w+\}\}/.test(e.subject + e.body))).toBe(true);
     expect(s.activities.filter((a) => a.type === 'email_sent')).toHaveLength(s.emails.length);
+  });
+
+  it('seeded emails are in Vietnamese and every invitation matches the round it is about', () => {
+    expect(s.emails.every((e) => e.body.startsWith('Chào anh/chị') && e.body.includes('Đội ngũ tuyển dụng InApps'))).toBe(true);
+    const invites = s.emails.filter((e) => e.templateId === 'email-interview-invite');
+    expect(invites.length).toBeGreaterThan(0);
+    for (const e of invites) {
+      const app = s.applications.find((a) => a.id === e.applicationId)!;
+      const iv = app.interviews?.find((i) => i.id === e.interviewId);
+      expect(iv, e.id).toBeDefined();
+      expect(e.body).toContain(`Thời gian: ${interviewTime(iv!.rescheduledFrom ?? iv!.at, 'vi')}`);
+      expect(e.subject).toBe(`Thư mời phỏng vấn – ${s.jobs.find((j) => j.id === app.jobId)!.title}`);
+    }
+    // Every booked round on a candidate with an address has its invitation.
+    for (const a of s.applications) {
+      if (!s.candidates.find((c) => c.id === a.candidateId)?.email) continue;
+      for (const iv of a.interviews ?? []) expect(invites.some((e) => e.interviewId === iv.id), iv.id).toBe(true);
+    }
   });
 
   it('activity trail covers every activity type and nothing is in the future', () => {

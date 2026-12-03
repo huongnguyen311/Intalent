@@ -58,7 +58,7 @@ describe('Candidate pool review fixes', () => {
 
   it('keeps filters in the URL and restores them on load', () => {
     const { unmount } = renderAt();
-    fireEvent.change(screen.getByPlaceholderText(/Search by name/), { target: { value: 'open' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Search by name/ }), { target: { value: 'open' } });
     expect(screen.getByTestId('where')).toHaveTextContent('/candidates?q=open');
     unmount();
     renderAt('/candidates?q=open');
@@ -100,19 +100,34 @@ describe('Candidate pool review fixes', () => {
     expect(screen.queryByTestId('pool-reveal-logged-c-gap')).toBeNull();
   });
 
-  it('shows skills, CV owner and pipeline up front; the rest sit under More filters (kept in the URL)', () => {
+  it('shows skills, CV owner and added date up front; the rest (pipeline too) sit under More filters (kept in the URL)', () => {
     renderAt();
     expect(screen.getByTestId('pool-filter-stack')).toBeInTheDocument();
     expect(screen.getByTestId('candidates-cvowner-filter')).toBeInTheDocument();
-    expect(screen.getByTestId('pool-filter-pipeline')).toBeInTheDocument();
+    expect(screen.getByTestId('pool-filter-added')).toBeInTheDocument();
+    expect(screen.queryByTestId('pool-filter-pipeline')).toBeNull();
     expect(screen.queryByLabelText('Location')).toBeNull();
     fireEvent.click(within(screen.getByTestId('pool-more-filters')).getByRole('button'));
+    expect(screen.getByLabelText('Pipeline')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Ha Noi' } });
     expect(screen.getByTestId('where')).toHaveTextContent('location=Ha+Noi');
     expect(screen.getAllByRole('row')).toHaveLength(2);
     expect(within(screen.getByTestId('pool-more-filters')).getByRole('button')).toHaveTextContent('More filters (1)');
     fireEvent.click(screen.getByRole('checkbox', { name: 'java' }));
     expect(screen.getByTestId('where')).toHaveTextContent('tags=java');
+  });
+
+  it('phones get one "Filters (n)" toggle for the filter panel; Add Candidate keeps its name as an icon button', () => {
+    renderAt('/candidates?location=Ha+Noi&from=2026-11-01&to=2026-11-30');
+    const toggle = screen.getByTestId('pool-filters-toggle');
+    // A date range counts once.
+    expect(toggle).toHaveTextContent('Filters (2)');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('pool-filter-panel')).toHaveClass('hidden', 'md:contents');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('pool-filter-panel')).not.toHaveClass('hidden');
+    expect(screen.getByRole('button', { name: /Add Candidate/ })).toBeInTheDocument();
   });
 
   it('skills filter narrows the list and sort offers date added and AI score', () => {

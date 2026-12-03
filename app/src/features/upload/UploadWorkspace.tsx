@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Modal } from '../../components/Modal';
+import { BTN_GHOST, BTN_PRIMARY } from '../../components/ui';
 import { useT } from '../../i18n/i18n';
-import { QueueRows, QueueStats } from './QueueRows';
+import { QueueRows, QueueStats, filterRows, QUEUE_FILTERS, type QueueFilter } from './QueueRows';
 import { UploadModeSwitch } from './UploadModeSwitch';
 import type { QueueRow, RunResult } from './useUploadQueue';
 
@@ -13,6 +15,10 @@ type Props = {
   running: boolean;
   accept: string;
   maxFiles: number;
+  /** Standard only: Bulk's file limit, for the hint that points HR to Bulk when they need more. */
+  bulkMaxFiles?: number;
+  /** Shown above the queue (Standard's "too many files" notice). */
+  notice?: ReactNode;
   lastRun?: RunResult | null;
   dismissResult?: () => void;
   add: (files: File[]) => void;
@@ -20,6 +26,8 @@ type Props = {
   start?: () => void;
   resolve: (id: number, choice: 'merge' | 'skip') => void;
   retry: (id: number) => void;
+  /** Empty queue only: loads sample rows so HR can see every queue state before uploading. */
+  onShowExample?: () => void;
 };
 
 const CARD = 'bg-white dark:bg-dark-surface rounded-xl border border-gray-200/70 dark:border-dark-raised shadow-soft';
@@ -71,11 +79,21 @@ function useWindowFileDrag(onDrop: (files: File[]) => void) {
 }
 
 /** Shared layout for Standard and Bulk (Ultra) upload: a tall dropzone with an entry spotlight, then the queue. */
-export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun, dismissResult, add, clear, start, resolve, retry }: Props) {
+export function UploadWorkspace({ mode, rows, running, accept, maxFiles, bulkMaxFiles, notice, lastRun, dismissResult, add, clear, start, resolve, retry, onShowExample }: Props) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [spotlight, setSpotlight] = useState(true);
+  const [filter, setFilter] = useState<QueueFilter>('all');
+  /** Row whose Merge waits for HR's confirmation (merging cannot be undone). */
+  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const confirmRow = confirmId === null ? undefined : rows.find((r) => r.id === confirmId && r.status === 'review');
+  const onResolve = (id: number, choice: 'merge' | 'skip') => (choice === 'merge' ? setConfirmId(id) : resolve(id, choice));
+  const confirmMerge = () => {
+    if (confirmRow) resolve(confirmRow.id, 'merge');
+    setConfirmId(null);
+  };
+  const shownRows = filterRows(rows, filter);
   const windowDrag = useWindowFileDrag(add);
   const ultra = mode === 'ultra';
   const queued = rows.filter((r) => r.status === 'queued').length;
@@ -152,7 +170,7 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
             </div>
             <div>
               <h3 className="text-sm font-bold text-ink dark:text-white">
-                {dragging ? t('upload.drop.release') : t(ultra ? 'ultra.title' : 'upload.drop.title')}
+                {dragging ? t('upload.drop.release') : ultra ? t('upload.bulk.title', { max: maxFiles }) : t('upload.drop.title')}
               </h3>
               <p className="text-xs text-ink-muted mt-0.5 max-w-md">{t(ultra ? 'ultra.drop.hint' : 'upload.drop.hint')}</p>
             </div>
@@ -161,7 +179,7 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
                 <span className="material-symbols-outlined text-[16px]">folder_open</span>
                 {t('upload.browse')}
               </span>
-              <span className="text-2xs text-muted dark:text-gray-400">{t(ultra ? 'ultra.drop.limits' : 'upload.drop.limits')}</span>
+              <span className="text-2xs text-muted dark:text-gray-400">{t(ultra ? 'upload.bulk.limits' : 'upload.drop.limits', { max: maxFiles })}</span>
             </div>
             <input
               ref={inputRef}
@@ -191,6 +209,14 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
                 </li>
               ))}
             </ol>
+            {!ultra && bulkMaxFiles && (
+              <p className="text-xs text-muted dark:text-gray-400 md:text-right">
+                {t('upload.bulkHint.text', { max: maxFiles })}{' '}
+                <Link to="/upload-ultra" className="font-semibold text-primary hover:underline">
+                  {t('upload.bulkHint.link', { max: bulkMaxFiles })}
+                </Link>
+              </p>
+            )}
             {ultra && start && (
               <button onClick={start} disabled={!queued || running} className={`${BTN} bg-primary hover:bg-primary-hover text-white`}>
                 <span className="material-symbols-outlined text-[16px]">rocket_launch</span>
@@ -200,6 +226,8 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
             )}
           </div>
         </div>
+
+        {notice}
 
         {/* Completion banner */}
         {lastRun && !running && <ResultBanner result={lastRun} onDismiss={dismissResult} />}
@@ -222,6 +250,7 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
             )}
           </header>
           <QueueStats rows={rows} />
+          {rows.length > 0 && <QueueFilterBar rows={rows} value={filter} onChange={setFilter} />}
           {rows.length === 0 ? (
             <div className="flex flex-col items-center text-center py-12 px-6">
               <div className="size-10 rounded-full bg-gray-100 dark:bg-white/5 flex items-center justify-center text-muted dark:text-gray-400 mb-3">
@@ -229,20 +258,71 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, lastRun
               </div>
               <p className="text-sm font-semibold text-ink dark:text-white">{t(ultra ? 'ultra.empty.title' : 'upload.empty.title')}</p>
               <p className="text-xs text-ink-muted mt-1">{t(ultra ? 'ultra.empty.hint' : 'upload.empty.hint')}</p>
+              {onShowExample && (
+                <button type="button" onClick={onShowExample} className="mt-3 text-xs font-semibold text-primary hover:underline">
+                  {t('upload.example.show')}
+                </button>
+              )}
             </div>
           ) : (
-            <QueueRows rows={rows} compact maxFiles={maxFiles} onResolve={resolve} onRetry={retry} />
+            shownRows.length ? (
+              <QueueRows rows={shownRows} compact maxFiles={maxFiles} onResolve={onResolve} onRetry={retry} />
+            ) : (
+              <p className="px-4 py-8 text-center text-xs text-ink-muted">{t('upload.filter.empty')}</p>
+            )
           )}
         </section>
       </div>
+      {confirmRow && <MergeConfirm row={confirmRow} onCancel={() => setConfirmId(null)} onConfirm={confirmMerge} />}
     </div>
+  );
+}
+
+/**
+ * Merge is irreversible, so it asks first and says what it does (see `upsertCandidate`): the existing profile keeps
+ * its identity and history, blank fields are filled from the new CV, list fields are combined, and the file is
+ * added as the profile's latest CV version.
+ */
+function MergeConfirm({ row, onCancel, onConfirm }: { row: QueueRow; onCancel: () => void; onConfirm: () => void }) {
+  const t = useT();
+  const name = row.duplicateName ?? '';
+  return (
+    <Modal
+      open
+      title={t('upload.mergeConfirm.title')}
+      onClose={onCancel}
+      focusField={false}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} className={BTN_GHOST}>{t('common.cancel')}</button>
+          <button type="button" onClick={onConfirm} className={BTN_PRIMARY}>{t('upload.action.merge')}</button>
+        </>
+      }
+    >
+      <p>
+        {t('upload.mergeConfirm.body', { file: row.name, name })}
+        {row.duplicateBy && <> {t(row.duplicateBy === 'email' ? 'upload.mergeConfirm.byEmail' : 'upload.mergeConfirm.byPhone')}</>}
+      </p>
+      <ul className="mt-3 list-disc pl-5 space-y-1 text-ink-muted">
+        <li>{t('upload.mergeConfirm.keep', { name })}</li>
+        <li>{t('upload.mergeConfirm.fill')}</li>
+        <li>{t('upload.mergeConfirm.version')}</li>
+      </ul>
+      <p className="mt-3 text-xs font-semibold text-ink dark:text-white">{t('upload.mergeConfirm.undo')}</p>
+      {row.duplicateId && (
+        <Link to={`/candidates/${row.duplicateId}`} target="_blank" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">
+          {t('upload.mergeConfirm.viewProfile', { name })}
+          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">open_in_new</span>
+        </Link>
+      )}
+    </Modal>
   );
 }
 
 /** Shown once a run finishes: what happened, and the next step (open the pool, or resolve rows below). */
 function ResultBanner({ result, onDismiss }: { result: RunResult; onDismiss?: () => void }) {
   const t = useT();
-  const { created, merged, review, failed } = result;
+  const { total, created, merged, review, skipped, failed } = result;
   const clean = review === 0 && failed === 0;
   const tone = clean
     ? 'border-green-200 bg-green-50 dark:border-green-500/20 dark:bg-green-500/10'
@@ -257,7 +337,7 @@ function ResultBanner({ result, onDismiss }: { result: RunResult; onDismiss?: ()
           {t('upload.result.title')}
           <span className="font-normal text-ink-muted"> · {t(clean ? 'upload.result.allGood' : 'upload.result.needsReview')}</span>
         </p>
-        <p className="text-xs text-ink-muted mt-0.5 tabular-nums">{t('upload.result.body', { created, merged, review, failed })}</p>
+        <p className="text-xs text-ink-muted mt-0.5 tabular-nums">{t('upload.result.body', { total, created, merged, review, skipped, failed })}</p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         {created + merged > 0 && (
@@ -271,6 +351,58 @@ function ResultBanner({ result, onDismiss }: { result: RunResult; onDismiss?: ()
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** All / Possible duplicates / Errors / Added: lets HR find the few rows that need a decision in a long queue. */
+function QueueFilterBar({ rows, value, onChange }: { rows: QueueRow[]; value: QueueFilter; onChange: (f: QueueFilter) => void }) {
+  const t = useT();
+  return (
+    <div role="group" aria-label={t('upload.filter.label')} className="flex flex-wrap items-center gap-1 px-4 py-2 border-b border-gray-100 dark:border-dark-raised">
+      {QUEUE_FILTERS.map((f) => {
+        const n = filterRows(rows, f).length;
+        const on = f === value;
+        return (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(f)}
+            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-semibold transition-colors ${
+              on ? 'bg-primary/10 text-primary' : 'text-ink-muted hover:text-ink dark:hover:text-white hover:bg-gray-50 dark:hover:bg-white/5'
+            }`}
+          >
+            {t(`upload.filter.${f}`)}
+            <span className="tabular-nums opacity-70">{n}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Standard got more files than one batch takes: offer Bulk (carrying every file over) or the first `max` only. */
+export function OverflowNotice({ count, max, onBulk, onStandard, onCancel }: { count: number; max: number; onBulk: () => void; onStandard: () => void; onCancel: () => void }) {
+  const t = useT();
+  return (
+    <div role="alert" className="upload-row-in flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border px-4 py-3 border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10">
+      <span className="size-9 shrink-0 rounded-full flex items-center justify-center bg-amber-500 text-white">
+        <span className="material-symbols-outlined text-[20px] icon-filled">library_add</span>
+      </span>
+      <p className="min-w-0 flex-1 text-sm text-ink dark:text-white">{t('upload.overflow.body', { n: count, max })}</p>
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <button onClick={onBulk} className={`${BTN} bg-primary hover:bg-primary-hover text-white`}>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">bolt</span>
+          {t('upload.overflow.toBulk')}
+        </button>
+        <button onClick={onStandard} className={`${BTN} border border-gray-200 dark:border-dark-line bg-white dark:bg-transparent text-ink dark:text-white hover:border-primary/60`}>
+          {t('upload.overflow.firstOnly', { max })}
+        </button>
+        <button onClick={onCancel} className={`${BTN} px-3 text-ink-muted hover:text-ink dark:hover:text-white`}>
+          {t('upload.overflow.cancel')}
+        </button>
       </div>
     </div>
   );

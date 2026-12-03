@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { shortDate } from '../../domain/hiring';
+import { dayLabel } from '../candidates/dayLabel';
 import type { MatchSort } from '../../domain/matchFilters';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { MatchRow } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 import { BADGE, flagsOf, SOON_DAYS, STALE_DAYS, type MatchNeed } from './MatchList';
@@ -112,7 +112,7 @@ export function MatchTable({ rows, need, today, sort, onSort, onOpen, onAdd, sel
           {rows.map((r) => {
             const f = flagsOf(r, need, today);
             const blocked = !!r.doNotHire || !!r.pipeline;
-            const stage = r.pipeline ? stageLabel(r.pipeline.stage, lang) : '';
+            const stage = r.pipeline ? jobStageLabel(r.pipeline, r.pipeline.stage, lang) : '';
             const isSel = selected?.has(r.candidateId);
             return (
               <tr
@@ -167,7 +167,7 @@ export function MatchTable({ rows, need, today, sort, onSort, onOpen, onAdd, sel
                     <span className="text-ink-muted">{t('matching.notStated')}</span>
                   ) : (
                     <Warn on={f.startIn > SOON_DAYS} hint={t('matching.startLate', { n: f.startIn })}>
-                      {f.startIn <= 0 ? t('matching.startNow') : shortDate(r.availableFrom!)}
+                      {f.startIn <= 0 ? t('matching.startNow') : dayLabel(r.availableFrom!)}
                     </Warn>
                   )}
                 </td>

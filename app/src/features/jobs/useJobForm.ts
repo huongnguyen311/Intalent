@@ -7,6 +7,7 @@ import { can, seesAllJobs } from '../../domain/permissions';
 import { todayIso } from '../../domain/jobUrgency';
 import type { Currency, Education, HiringPriority, Job, JobQuestion, Workplace } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
+import { copySetup, defaultPipelineOf } from '../../domain/defaultPipeline';
 import { me, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import {
@@ -297,8 +298,14 @@ export function useJobForm({ open, mode, job: source, jdId, onSaved }: Opts) {
       toast(t('jobs.toast.saved'));
       onSaved({ ...job, ...fields, status });
     } else {
-      // A duplicate keeps the source's stage SLA; a blank job starts from the defaults (edited later in Pipeline).
-      const created = createJob({ ...fields, stageSla: copyFrom?.stageSla ?? DEFAULT_SLA, status });
+      // A duplicate keeps the source's columns and stage SLA; a blank job starts from the workspace default pipeline
+      // (columns, names, SLA, automation and stage emails; see domain/defaultPipeline), edited later in Pipeline.
+      const process = copyFrom?.pipeline
+        ? { pipeline: copyFrom.pipeline, stageNames: copyFrom.stageNames, automations: copyFrom.automations, stageSla: copyFrom.stageSla ?? DEFAULT_SLA }
+        : copyFrom
+          ? { ...copySetup(defaultPipelineOf(useStore.getState())), stageSla: copyFrom.stageSla ?? DEFAULT_SLA }
+          : copySetup(defaultPipelineOf(useStore.getState()));
+      const created = createJob({ ...fields, ...process, status });
       // A draft is not on the careers site yet: say what publishes it.
       toast(t(status === 'draft' ? 'jobs.toast.createdDraft' : 'jobs.toast.created', { title: created.title }));
       onSaved(created);
@@ -311,7 +318,7 @@ export function useJobForm({ open, mode, job: source, jdId, onSaved }: Opts) {
     id: job?.id ?? 'draft',
     status: statusFor(),
     openedAt: job?.openedAt ?? new Date().toISOString(),
-    stageSla: (job ?? copyFrom)?.stageSla ?? DEFAULT_SLA,
+    stageSla: (job ?? copyFrom)?.stageSla ?? defaultPipelineOf(useStore.getState()).stageSla,
   });
 
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);

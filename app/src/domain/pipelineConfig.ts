@@ -46,8 +46,33 @@ export const stageEnabled = (job: PipelineJob, stage: Stage): boolean =>
   FIXED_START.includes(stage) || FIXED_END.includes(stage) || (stage === 'withdrawn' ? showsWithdrawn(job) : middleStages(job).includes(stage));
 
 /** The job's own name for a column, else the standard label. */
+/** The template's column names, stored on the job in the language it was applied in (job names are plain text). */
+export const INAPPS_STAGE_NAMES: Record<Lang, Partial<Record<Stage, string>>> = {
+  vi: {
+    screening: 'Sàng lọc CV',
+    interview: 'Phỏng vấn HR',
+    assessment: 'Bài test / PV kỹ thuật',
+    final_interview: 'Phỏng vấn quản lý',
+    offer: 'Offer',
+  },
+  en: {
+    screening: 'CV screening',
+    interview: 'HR interview',
+    assessment: 'Test / technical interview',
+    final_interview: 'Manager interview',
+    offer: 'Offer',
+  },
+};
+
+/**
+ * The job's own column name, else the standard label. A name that is exactly the InApps template's name in the other
+ * language shows in the current UI language, so an InApps job applied in Vietnamese still reads in English (and back).
+ */
 export function jobStageLabel(job: Pick<Job, 'stageNames'> | undefined, stage: Stage, lang: Lang): string {
-  return job?.stageNames?.[stage]?.trim() || stageLabel(stage, lang);
+  const own = job?.stageNames?.[stage]?.trim();
+  if (!own) return stageLabel(stage, lang);
+  const other: Lang = lang === 'vi' ? 'en' : 'vi';
+  return own === INAPPS_STAGE_NAMES[other][stage] ? INAPPS_STAGE_NAMES[lang][stage] ?? own : own;
 }
 
 /** First unused custom slot for this job, or undefined when all six are taken. */

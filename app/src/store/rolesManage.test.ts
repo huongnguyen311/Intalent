@@ -52,7 +52,9 @@ describe('user management', () => {
   });
 
   it('enforces the role ceiling in the store', () => {
-    const st = store('u-thu'); // Recruitment Lead
+    const st = store('u-hoa'); // Recruitment Lead
+    // A second Lead, as a peer Hòa may not manage.
+    st.setState((x) => ({ users: x.users.map((u) => (u.id === 'u-tam' ? { ...u, role: 'Recruitment Lead' } : u)) }));
     const s = () => st.getState();
     expect(s().addUser({ name: 'A', email: 'a@company.demo', role: 'Recruiter' }).ok).toBe(true);
     expect(s().addUser({ name: 'B', email: 'b@company.demo', role: 'Super Admin' })).toMatchObject({ ok: false, reason: 'forbidden' });
@@ -112,7 +114,7 @@ describe('contact data', () => {
     )!;
     const access = (u: User) => contactAccess(u, outside, s().applications, s().jobs, s().activities);
     expect(access(recruiter)).toBe('reveal');
-    expect(access(by('u-thu'))).toBe('full');
+    expect(access(by('u-hoa'))).toBe('full');
     expect(access(by('u-nam'))).toBe('none');
     expect(s().revealContact(outside.id, recruiter.id)).toBe(true);
     expect(access(recruiter)).toBe('full');

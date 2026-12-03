@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildSeed } from '../../data/seed';
+import { CAREERS_ACTOR } from '../../domain/sources';
 import { useStore } from '../../store/store';
 import { ActivityHistory } from '../candidates/ActivityHistory';
 import { AuditLogPage } from './AuditLogPage';
@@ -42,5 +43,21 @@ describe('stage names in activity logs (#19)', () => {
     render(<MemoryRouter><ActivityHistory candidateId={useStore.getState().candidates[0].id} /></MemoryRouter>);
     expect(screen.queryByText(/screening|interview/)).toBeNull();
     expect(screen.getByText('Phỏng vấn vòng 1 → Panel')).toBeInTheDocument();
+  });
+});
+
+describe('audit log in Vietnamese', () => {
+  it('shows action types and the careers-site actor in Vietnamese', () => {
+    const c = useStore.getState().candidates[0].id;
+    useStore.setState((s) => ({
+      ui: { ...s.ui, lang: 'vi' },
+      activities: [{ type: 'added_to_pipeline', candidateId: c, jobId: 'job-1', by: CAREERS_ACTOR, at, detail: 'Added to pipeline via careers (Careers page)' }],
+    }));
+    render(<MemoryRouter><AuditLogPage /></MemoryRouter>);
+    const row = screen.getByTestId('audit-row');
+    expect(row).toHaveTextContent('Thêm vào pipeline');
+    expect(row).not.toHaveTextContent('added to pipeline');
+    expect(row).not.toHaveTextContent('Careers site');
+    expect(row).toHaveTextContent('Trang tuyển dụng');
   });
 });

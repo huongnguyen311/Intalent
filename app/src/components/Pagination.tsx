@@ -1,8 +1,16 @@
-import { useT } from '../i18n/i18n';
+import { useT, type TKey } from '../i18n/i18n';
 
-/** Words around the numbers; the default is today's English so ported screens keep their pixels. */
+/** Words around the numbers; by default they follow the UI language (English matches the mockup word for word). */
 export type PaginationLabels = { showing: string; of: string; prev: string; next: string };
-const EN_LABELS: PaginationLabels = { showing: 'Showing', of: 'of', prev: 'Previous page', next: 'Next page' };
+
+/** English nouns older screens pass, translated here so every table's pager follows the UI language. */
+const NOUN_KEY: Record<string, TKey> = {
+  results: 'pagination.noun.results',
+  candidates: 'pagination.noun.candidates',
+  'job descriptions': 'pagination.noun.jds',
+  users: 'pagination.noun.users',
+  items: 'pagination.noun.items',
+};
 
 /** Translated labels for screens added after the mockup. */
 export function usePaginationLabels(): PaginationLabels {
@@ -35,7 +43,11 @@ export function pageItems(page: number, pages: number): (number | '...')[] {
   return out;
 }
 
-export function Pagination({ page, pageSize, total, noun = 'results', labels = EN_LABELS, onPage, pageSizes, onPageSize, rowsLabel }: Props) {
+export function Pagination({ page, pageSize, total, noun: nounIn = 'results', labels: labelsIn, onPage, pageSizes, onPageSize, rowsLabel }: Props) {
+  const t = useT();
+  const defaults = usePaginationLabels();
+  const labels = labelsIn ?? defaults;
+  const noun = NOUN_KEY[nounIn] ? t(NOUN_KEY[nounIn]) : nounIn;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { localStamp } from '../../domain/hiring';
+import { roundLabel } from '../../domain/rounds';
 import type { Application, Interview, Job } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 
@@ -103,7 +104,7 @@ export function InterviewCalendar({
     <button
       key={r.iv.id}
       onClick={() => onOpen(r)}
-      title={`${r.iv.at.slice(11, 16)} · ${r.name} · ${r.job?.title ?? ''} · ${r.iv.round}`}
+      title={`${r.iv.at.slice(11, 16)} · ${r.name} · ${r.job?.title ?? ''} · ${roundLabel(r.iv, r.job, lang)}`}
       className={`w-full text-left rounded-lg border-l-[3px] hover:brightness-95 dark:hover:brightness-125 transition ${TONE[r.tone]} ${compact ? 'px-1.5 py-0.5' : 'px-2 py-1.5'}`}
     >
       {compact ? (
@@ -118,7 +119,7 @@ export function InterviewCalendar({
             <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-ink-muted">{MODE_ICON[r.iv.mode]}</span>
           </span>
           <span className="block text-xs font-bold text-slate-800 dark:text-white truncate">{r.name}</span>
-          <span className="block text-2xs text-ink-muted truncate">{r.iv.round}</span>
+          <span className="block text-2xs text-ink-muted truncate">{roundLabel(r.iv, r.job, lang)}</span>
         </>
       )}
     </button>

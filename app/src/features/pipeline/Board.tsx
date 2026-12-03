@@ -10,7 +10,7 @@ import {
   type KeyboardCoordinateGetter,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { sortByAiScore } from '../../domain/aiEvaluation';
 import { filterApplications, type ApplicationQuery } from '../../domain/pipelineFilter';
@@ -20,6 +20,7 @@ import { jobStages } from '../../domain/pipelineConfig';
 import type { Application, Job, Stage } from '../../domain/types';
 import { toast } from '../../components/Toast';
 import { useT } from '../../i18n/i18n';
+import { useShowNew } from '../../hooks';
 import { useStore } from '../../store/store';
 import { useMe } from '../../store/session';
 import { canMoveTo } from '../../domain/permissions';
@@ -60,6 +61,70 @@ const columnKeyboardCoordinates: KeyboardCoordinateGetter = (event, { active, co
   }
   return { x: xIn(node.getBoundingClientRect()), y: collisionRect.top };
 };
+
+const SCROLLER = 'flex gap-2 overflow-x-auto custom-scrollbar pb-3 items-stretch min-h-[calc(100vh-210px)]';
+
+/**
+ * The columns' horizontal scroller. The columns stay its direct children (the keyboard sensor above scrolls
+ * `node.parentElement`). App-only: when columns are hidden past an edge, a fade and a round arrow button on that edge
+ * say so (at 1440px only ~4.5 of 8 columns fit), plus a "8 stages" count; `?fixture=mockup` keeps the bare scroller.
+ */
+function BoardScroller({ count, children }: { count: number; children: ReactNode }) {
+  const t = useT();
+  const showNew = useShowNew();
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, []);
+  useEffect(() => {
+    if (!showNew) return;
+    measure();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showNew, measure, count]);
+  if (!showNew) return <div className={SCROLLER}>{children}</div>;
+  const scroll = (dir: 1 | -1) => {
+    const el = ref.current;
+    if (el) el.scrollBy({ left: dir * Math.max(240, el.clientWidth * 0.6), behavior: 'smooth' });
+  };
+  const ARROW = 'absolute top-24 z-10 size-9 rounded-full border border-gray-200 dark:border-white/10 bg-white dark:bg-dark-surface shadow-md flex items-center justify-center text-slate-600 dark:text-gray-300 hover:text-primary hover:border-primary/50';
+  const hidden = edges.left || edges.right;
+  return (
+    <div className="relative" data-testid="board-scroller">
+      {hidden && (
+        <p className="mb-1 text-xs text-ink-muted flex items-center gap-1" data-testid="board-stage-count">
+          {t('pipeline.board.stageCount', { n: count })}
+          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">arrow_forward</span>
+        </p>
+      )}
+      <div ref={ref} onScroll={measure} className={SCROLLER}>{children}</div>
+      {edges.left && (
+        <>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-background-light dark:from-dark-canvas to-transparent" />
+          <button type="button" onClick={() => scroll(-1)} aria-label={t('pipeline.board.scrollLeft')} title={t('pipeline.board.scrollLeft')} className={`${ARROW} left-1`}>
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_left</span>
+          </button>
+        </>
+      )}
+      {edges.right && (
+        <>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-background-light dark:from-dark-canvas to-transparent" />
+          <button type="button" onClick={() => scroll(1)} aria-label={t('pipeline.board.scrollRight')} title={t('pipeline.board.scrollRight')} className={`${ARROW} right-1`}>
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_right</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 const KEYBOARD_CODES = { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] };
 
@@ -223,7 +288,7 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
         onDragCancel={() => setActiveId(null)}
         onDragEnd={onDragEnd}
       >
-        <div className="flex gap-2 overflow-x-auto custom-scrollbar pb-3 items-stretch min-h-[calc(100vh-210px)]">
+        <BoardScroller count={stages.length}>
           {stages.map((stage) => (
             <Column
               key={stage}
@@ -249,7 +314,7 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
               <span aria-hidden="true" className="material-symbols-outlined text-[24px]">add</span>
             </button>
           )}
-        </div>
+        </BoardScroller>
         <DragOverlay>
           {active && <OverlayCard app={active} candidate={candidates.get(active.candidateId)} job={jobOf(active)} showJob={allJobs} />}
         </DragOverlay>

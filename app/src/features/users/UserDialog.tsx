@@ -4,7 +4,8 @@ import { toast } from '../../components/Toast';
 import type { User } from '../../domain/types';
 import { activeSuperAdmins, manageableRoles, normalizeRole } from '../../domain/permissions';
 import { CURRENT_USER_ID, type Role } from '../../domain/users';
-import { useT, type TKey } from '../../i18n/i18n';
+import { roleLabel } from '../../domain/displayLabels';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { currentUser, useMe } from '../../store/session';
 import { sendInvitation } from '../auth/accounts';
@@ -24,10 +25,12 @@ const REASONS: Record<string, TKey> = {
 /** Add (no `user`) or edit a user; the role is changed here too. */
 export function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
   const t = useT();
+  const [lang] = useLang();
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   // Recruitment Leads only hand out the hiring-team roles; Super Admins every role.
   const roles = manageableRoles(useMe());
+  const staffRoles = roles.filter((r) => r !== 'Candidate');
   const [role, setRole] = useState<Role>(user ? normalizeRole(user.role) : 'Recruiter');
   const [error, setError] = useState<TKey | null>(null);
 
@@ -72,9 +75,28 @@ export function UserDialog({ user, onClose }: { user?: User; onClose: () => void
         </div>
         <div>
           <label className={LABEL} htmlFor="user-role">{t('users.field.role')}</label>
-          <select id="user-role" className={FIELD} value={role} onChange={(e) => { setRole(e.target.value as Role); setError(null); }}>
-            {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+          <select id="user-role" className={FIELD} value={role} onChange={(e) => { setRole(e.target.value as Role); setError(null); }}
+            aria-describedby={role === 'Candidate' ? 'user-role-hint' : undefined}>
+            {/* Staff roles first; Candidate (kept, see product decision) sits last in its own group. */}
+            {roles.includes('Candidate') ? (
+              <>
+                <optgroup label={t('users.roleGroup.staff')}>
+                  {staffRoles.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)}
+                </optgroup>
+                <optgroup label={t('users.roleGroup.candidate')}>
+                  <option value="Candidate">{roleLabel('Candidate', lang)}</option>
+                </optgroup>
+              </>
+            ) : (
+              roles.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)
+            )}
           </select>
+          {role === 'Candidate' && (
+            <p id="user-role-hint" data-testid="candidate-role-hint" className="mt-1.5 flex gap-1.5 text-xs text-ink-muted">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">info</span>
+              {t(user ? 'users.candidateHintEdit' : 'users.candidateHint')}
+            </p>
+          )}
         </div>
         {error && <p role="alert" className="text-xs text-red-600">{t(error)}</p>}
       </div>

@@ -1,12 +1,14 @@
-import { fillTemplate, formatMoney, interviewTime, shortDate, TEMPLATE } from '../domain/hiring';
+import { fillTemplate, formatMoney, interviewTime, shortDate, TEMPLATE, templateSubject, templateText } from '../domain/hiring';
+import { jobStageLabel } from '../domain/pipelineConfig';
+import { roundLabel } from '../domain/rounds';
 import { levelledTitle } from '../domain/filters';
 import { hasCriteria, parseQuery, searchCandidates } from '../domain/scoring';
 import { CAREERS_ACTOR, SOURCE_CV_UPLOAD, SOURCE_MANUAL } from '../domain/sources';
-import { stageLabel } from '../domain/stages';
 import { translate } from '../i18n/translate';
+import { TITLE_STACKS } from './names';
 import type {
   Activity, Application, Candidate, ChatMessage, CvBullet, CvCompetency, CvProject, DemoState, EducationEntry, Interview, Job, Offer,
-  Recommendation, Scorecard, SentEmail, WorkExperience,
+  Prompt, Recommendation, Scorecard, SentEmail, WorkExperience,
 } from '../domain/types';
 
 /**
@@ -17,6 +19,100 @@ import type {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+
+/** A seeded email's subject and body in Vietnamese (the language the system writes to candidates), filled like a real send. */
+function seedMailText(tpl: Prompt, vars: Record<string, string>): { subject: string; body: string } {
+  return { subject: fillTemplate(templateSubject(tpl, 'vi'), vars), body: fillTemplate(templateText(tpl, 'vi'), vars) };
+}
+
+/**
+ * Invitation / reschedule placeholders read from the interview record itself, so the email always matches the round
+ * it is about. The invitation went out for the round's first time (before any reschedule).
+ */
+function interviewMailVars(iv: Interview, job: Job | undefined, first = true): Record<string, string> {
+  return {
+    time: interviewTime(first ? iv.rescheduledFrom ?? iv.at : iv.at, 'vi'),
+    oldTime: iv.rescheduledFrom ? interviewTime(iv.rescheduledFrom, 'vi') : '',
+    place: iv.place || translate('vi', 'interview.placeTbc', { mode: translate('vi', `interview.mode.${iv.mode}`) }),
+    round: roundLabel(iv, job, 'vi'),
+  };
+}
+
+/**
+ * Last pass over the seeded email log, after every step that books or replaces rounds (the InApps rounds replace the
+ * flow detail's): an invitation whose round no longer exists is dropped, every invitation / reschedule email is
+ * re-written from its interview record, and a round without an invitation gets one (plus the reschedule notice when
+ * it was moved). The email_sent trail follows the log.
+ */
+export function withSeedInvites(s: DemoState, now: number): DemoState {
+  const before = (ms: number) => Math.min(ms, now - 5 * 60_000);
+  const apps = new Map(s.applications.map((a) => [a.id, a]));
+  const tplOf = (id: string) => s.prompts.find((p) => p.id === id);
+  const jobOf = (id: string) => s.jobs.find((j) => j.id === id);
+  const dropped = new Set<string>();
+  const kept: SentEmail[] = [];
+  for (const e of s.emails) {
+    const app = e.applicationId ? apps.get(e.applicationId) : undefined;
+    if (!e.interviewId || !app) { kept.push(e); continue; }
+    const iv = app.interviews?.find((i) => i.id === e.interviewId);
+    const tpl = e.templateId ? tplOf(e.templateId) : undefined;
+    const c = s.candidates.find((x) => x.id === app.candidateId);
+    if (!iv || !c) { dropped.add(`${e.applicationId}|${e.at}`); continue; }
+    if (!tpl) { kept.push(e); continue; }
+    const job = jobOf(app.jobId);
+    kept.push({ ...e, ...seedMailText(tpl, { name: c.name, job: job?.title ?? '', ...interviewMailVars(iv, job, e.templateId !== TEMPLATE.reschedule) }) });
+  }
+  const added: SentEmail[] = [];
+  const acts: Activity[] = [];
+  // Scheduling trail per application, built once (the log has thousands of rows).
+  const trails = new Map<string, Activity[]>();
+  for (const x of s.activities) {
+    if (x.applicationId && (x.type === 'interview_scheduled' || x.type === 'interview_rescheduled')) trails.set(x.applicationId, [...(trails.get(x.applicationId) ?? []), x]);
+  }
+  const invite = tplOf(TEMPLATE.interview);
+  const resched = tplOf(TEMPLATE.reschedule);
+  for (const app of s.applications) {
+    const c = s.candidates.find((x) => x.id === app.candidateId);
+    if (!c?.email || !app.interviews?.length) continue;
+    const job = jobOf(app.jobId);
+    const trail = trails.get(app.id) ?? [];
+    for (const iv of app.interviews) {
+      const has = (tpl: string) => kept.some((e) => e.interviewId === iv.id && e.templateId === tpl);
+      const push = (tpl: Prompt, id: string, at: number, first: boolean) => {
+        const mail: SentEmail = {
+          id, candidateId: c.id, applicationId: app.id, templateId: tpl.id, interviewId: iv.id, to: c.email,
+          ...seedMailText(tpl, { name: c.name, job: job?.title ?? '', ...interviewMailVars(iv, job, first) }), by: iv.createdBy, at: iso(before(at)),
+        };
+        added.push(mail);
+        acts.push({ type: 'email_sent', candidateId: c.id, applicationId: app.id, jobId: app.jobId, by: mail.by, at: mail.at, detail: `Email sent: ${mail.subject}` });
+      };
+      if (invite && !has(TEMPLATE.interview)) {
+        const booked = trail.find((x) => x.type === 'interview_scheduled' && x.detail?.startsWith(iv.round));
+        const at = booked ? Date.parse(booked.at) : Date.parse(iv.rescheduledFrom ?? iv.at) - 2 * DAY;
+        push(invite, `mail-seed-inv-${iv.id}`, at + 60_000, true);
+      }
+      if (resched && iv.rescheduledFrom && !has(TEMPLATE.reschedule)) {
+        const moved = trail.find((x) => x.type === 'interview_rescheduled' && x.detail?.startsWith(iv.round));
+        if (moved) push(resched, `mail-seed-rs-${iv.id}`, Date.parse(moved.at) + 60_000, false);
+      }
+    }
+  }
+  if (!dropped.size && !added.length && kept.every((e, i) => e === s.emails[i])) return s;
+  const activities = s.activities.filter((x) => !(x.type === 'email_sent' && dropped.has(`${x.applicationId}|${x.at}`)));
+  // Re-written subjects keep the trail's "Email sent: …" line in step.
+  const subjectAt = new Map(kept.map((e) => [`${e.applicationId}|${e.at}`, e.subject]));
+  return {
+    ...s,
+    emails: [...kept, ...added].sort((x, y) => x.at.localeCompare(y.at)),
+    activities: [
+      ...activities.map((x) => {
+        const subject = x.type === 'email_sent' ? subjectAt.get(`${x.applicationId}|${x.at}`) : undefined;
+        return subject ? { ...x, detail: `Email sent: ${subject}` } : x;
+      }),
+      ...acts,
+    ].sort((x, y) => x.at.localeCompare(y.at)),
+  };
+}
 const MIL = 1_000_000;
 /** Same id as AI_ACTOR in features/pipeline/useAiQueue (not imported: that module pulls in the store). */
 const AI_ACTOR = 'InTalent AI';
@@ -46,21 +142,29 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 const RANKS = ['Intern', 'Junior', 'Middle', 'Senior', 'Lead', 'Principal', 'Architect'];
 /** Matches YEARS_BY_SENIORITY in domain/scoring, so listing the jobs does not move anyone's experience score. */
 const YEARS = [0, 1, 3, 6, 9, 12, 14];
+/** Fictional past employers per client industry: outsourcing / software houses and a few product companies. */
 const COMPANIES: Record<string, string[]> = {
-  'E-commerce': ['Mekong Bytes', 'Sunrise Cart'],
+  'E-commerce': ['Mekong Bytes Software', 'Sunrise Cart'],
   SaaS: ['Saigon Cloudworks', 'Lotus Peak Software'],
-  Fintech: ['BlueRiver Pay', 'Hanoi Ledger Lab'],
-  Healthcare: ['Medilink Care', 'CareBridge Clinic Tech'],
-  Logistics: ['Truong Son Freight Tech', 'PortLink Lanes'],
-  Education: ['EduSprout', 'Bright Classroom'],
-  Robotics: ['Kite Robotics', 'Red River Automation'],
+  Fintech: ['BlueRiver Pay', 'Delta Ledger Solutions'],
+  Healthcare: ['Medilink Software', 'CareBridge Clinic Tech'],
+  Logistics: ['Truong Son Freight Tech', 'PortLink Systems'],
+  Education: ['EduSprout', 'Bright Classroom Labs'],
+  'Real estate': ['HomeNest Digital', 'Riverside Proptech'],
+  Travel: ['Lantern Travel Tech', 'Halong Bay Booking'],
 };
 /** Expected monthly rate (USD) per seniority rank, as in RANKS. */
 const RATES = [400, 900, 1600, 2600, 3500, 4200, 5000];
-const CITIES = ['Ho Chi Minh City', 'Hanoi', 'Da Nang', 'Ho Chi Minh City', 'Hanoi', 'Can Tho'];
-const BUSINESS_TITLES = new Set([
-  'Growth Marketer', 'Sales Executive', 'Product Manager', 'Business Analyst', 'Project Manager', 'Customer Success Manager',
-]);
+/** Where candidates live: mostly near the Ho Chi Minh City and Da Nang offices, some elsewhere (remote / relocating). */
+const CITIES = ['Ho Chi Minh City', 'Da Nang', 'Ho Chi Minh City', 'Hanoi', 'Da Nang', 'Can Tho'];
+/** Delivery-management roles (no code): BA, PM, Scrum Master. */
+const DELIVERY_TITLES = new Set(['Business Analyst', 'Project Manager', 'Scrum Master']);
+/** The marketing arm's roles. */
+const MARKETING_TITLES = new Set(['Performance Marketer', 'Content Marketer']);
+/** Non-engineering roles: business schools, business certificates, no code projects. */
+const BUSINESS_TITLES = new Set([...DELIVERY_TITLES, ...MARKETING_TITLES]);
+/** Roles nobody holds below a level (no "Intern Solution Architect"): the seed lifts the candidate to it. */
+const MIN_RANK: Record<string, number> = { 'Tech Lead': 4, 'Solution Architect': 6, 'Project Manager': 2, 'Scrum Master': 2 };
 const TECH_SCHOOLS = [
   'Hanoi University of Science and Technology', 'Ho Chi Minh City University of Technology',
   'University of Information Technology (VNU-HCM)', 'Posts and Telecommunications Institute of Technology', 'FPT University',
@@ -69,7 +173,10 @@ const BUSINESS_SCHOOLS = ['Foreign Trade University', 'University of Economics H
 
 function education(c: Candidate, i: number, base: number): EducationEntry[] {
   const business = BUSINESS_TITLES.has(c.title);
-  const degree = c.title === 'UI/UX Designer' ? 'B.A. Graphic Design' : business ? 'B.A. Business Administration' : i % 2 ? 'B.Eng. Software Engineering' : 'B.Sc. Computer Science';
+  const degree = c.title === 'UI/UX Designer' ? 'B.A. Graphic Design'
+    : MARKETING_TITLES.has(c.title) ? 'B.A. Marketing'
+      : business ? (i % 2 ? 'B.Sc. Information Systems' : 'B.A. Business Administration')
+        : i % 2 ? 'B.Eng. Software Engineering' : 'B.Sc. Computer Science';
   const schools = business ? BUSINESS_SCHOOLS : TECH_SCHOOLS;
   const rank = Math.max(0, RANKS.indexOf(c.seniority));
   return [{ degree, institution: schools[i % schools.length], year: String(new Date(base).getFullYear() - YEARS[rank] - (rank ? 0 : -1)) }];
@@ -89,14 +196,18 @@ function experience(c: Candidate, i: number, base: number): WorkExperience[] {
     const domain = domains[k % domains.length];
     const company = COMPANIES[domain]?.[(i + k) % 2] ?? 'Saigon Cloudworks';
     const level = rank <= 0 ? '' : RANKS[Math.max(1, rank - k)];
-    const title = rank === 0 ? `${c.title} Intern` : level === 'Middle' ? c.title : `${level} ${c.title}`;
+    const title = rank === 0 ? `${c.title} Intern` : level === 'Middle' ? c.title : levelledTitle(level, c.title);
     const lead = k === 0 && rank >= 4 ? ` Led a team of ${3 + (i % 5)} people and ran weekly reviews.` : '';
     const entry: WorkExperience = {
       title,
       company,
       start: monthsBack(base, back + len),
       end: k === 0 ? '' : monthsBack(base, back),
-      description: `Delivered ${domain} products using ${s1} and ${s2}. Worked with ${s3} day to day in a cross-functional team.${lead}`,
+      description: (MARKETING_TITLES.has(c.title)
+        ? `Ran ${domain} campaigns for overseas clients with ${s1}, ${s2} and ${s3}, reporting results to the client every week.`
+        : DELIVERY_TITLES.has(c.title)
+          ? `Delivered ${domain} projects for overseas clients, working with ${s1}, ${s2} and ${s3} alongside a cross-functional team.`
+          : `Built ${domain} products for overseas clients with ${s1}, ${s2} and ${s3} in a dedicated team.`) + lead,
     };
     back += len;
     return { ...entry, highlights: highlights(c, i, k, domain, rank) };
@@ -111,22 +222,40 @@ const TECH_CERTS = [
   'AWS Certified Developer – Associate (2024)', 'Professional Scrum Master I (2023)', 'Google Cloud Associate Cloud Engineer (2022)',
   'Microsoft Certified: Azure Fundamentals (2021)', 'Oracle Certified Professional, Java SE 11 (2020)',
 ];
-const BUSINESS_CERTS = ['Google Analytics Certification (2024)', 'PMP – Project Management Professional (2022)', 'HubSpot Inbound Sales (2021)', 'Professional Scrum Product Owner I (2023)'];
+const DELIVERY_CERTS = ['Professional Scrum Master I (2024)', 'PMP – Project Management Professional (2022)', 'IIBA ECBA (2021)', 'Professional Scrum Product Owner I (2023)'];
+const MARKETING_CERTS = ['Google Ads Search Certification (2024)', 'Google Analytics Certification (2023)', 'HubSpot Content Marketing (2022)', 'Meta Certified Media Buying Professional (2021)'];
+const QA_CERTS = ['ISTQB Certified Tester Foundation Level (2023)', 'ISTQB Test Automation Engineer (2024)', 'Professional Scrum Master I (2022)'];
+const DESIGN_CERTS = ['Google UX Design Certificate (2023)', 'NN/g UX Certification (2024)', 'Interaction Design Foundation – UI Design Patterns (2022)'];
+const certsFor = (title: string) =>
+  MARKETING_TITLES.has(title) ? MARKETING_CERTS : DELIVERY_TITLES.has(title) ? DELIVERY_CERTS
+    : /QA/.test(title) ? QA_CERTS : title === 'UI/UX Designer' ? DESIGN_CERTS : TECH_CERTS;
 
 function highlights(c: Candidate, i: number, k: number, domain: string, rank: number): CvBullet[] {
   const [s1, s2 = s1, s3 = s2] = c.skills;
   const users = 20 + ((i * 7 + k * 13) % 180);
   const pct = 15 + ((i + k * 5) % 40);
-  if (BUSINESS_TITLES.has(c.title)) {
+  if (MARKETING_TITLES.has(c.title)) {
     return [
-      { text: `Owned the ${domain} portfolio end to end, from discovery to launch, working with sales, delivery and finance teams.` },
+      { text: `Planned and ran ${domain} campaigns for overseas clients, from brief to monthly report.` },
       { text: `Achievements:`, sub: [
-        `Grew managed revenue ${pct}% year over year across ${8 + (i % 12)} key accounts.`,
-        `Shortened the deal / delivery cycle from ${10 + (i % 6)} to ${6 + (i % 3)} weeks.`,
-        `Introduced weekly reporting in ${s1} used by the leadership team.`,
+        `Raised conversion rate ${pct}% across ${3 + (i % 6)} client accounts.`,
+        `Cut cost per lead from USD ${18 + (i % 9)} to USD ${9 + (i % 5)} in two quarters.`,
+        `Built weekly reports in GA4 and Looker Studio that the clients read before every call.`,
       ] },
-      { text: `Ran workshops with clients to turn business needs into clear scope, timelines and acceptance criteria.` },
-      ...(k === 0 && rank >= 3 ? [{ text: `Coached ${2 + (i % 4)} junior team members; set up onboarding and playbooks.` }] : []),
+      { text: `Worked with ${s1} and ${s2} day to day, and with designers and writers on creatives.` },
+      ...(k === 0 && rank >= 3 ? [{ text: `Coached ${2 + (i % 4)} junior marketers; set up campaign checklists.` }] : []),
+    ];
+  }
+  if (DELIVERY_TITLES.has(c.title)) {
+    return [
+      { text: `Ran ${domain} projects for clients in Singapore, Australia and the US, from discovery to go-live.` },
+      { text: `Achievements:`, sub: [
+        `Delivered ${8 + (i % 12)} releases on time with a dedicated team of ${5 + (i % 8)}.`,
+        `Shortened the sprint-to-release cycle from ${4 + (i % 3)} to ${2 + (i % 2)} weeks.`,
+        `Kept client satisfaction at ${4 + ((i % 2) ? 0.5 : 0.7)}/5 across ${2 + (i % 4)} contract renewals.`,
+      ] },
+      { text: `Ran workshops with clients to turn business needs into user stories, scope and acceptance criteria in ${s1}.` },
+      ...(k === 0 && rank >= 3 ? [{ text: `Coached ${2 + (i % 4)} junior BAs / PMs; set up onboarding and playbooks.` }] : []),
     ];
   }
   return [
@@ -136,7 +265,7 @@ function highlights(c: Candidate, i: number, k: number, domain: string, rank: nu
       `Raised automated test coverage from ${35 + (i % 15)}% to ${75 + (i % 15)}%.`,
       `Reduced cloud cost ${pct}% by right-sizing services and cleaning up unused resources.`,
     ] },
-    { text: `Used ${s3} with CI/CD pipelines, code review and trunk-based development in a team of ${4 + (i % 6)} engineers.` },
+    { text: `Worked with ${s3}, CI/CD pipelines, code review and trunk-based development in a team of ${4 + (i % 6)} engineers.` },
     { text: `Wrote technical design documents and worked closely with product owners, QA and designers in two-week sprints.` },
     ...(k === 0 && rank >= 3 ? [{ text: `Mentored ${2 + (i % 4)} junior developers and ran the weekly architecture review.` }] : []),
   ];
@@ -145,9 +274,12 @@ function highlights(c: Candidate, i: number, k: number, domain: string, rank: nu
 function competencies(c: Candidate): CvCompetency[] {
   const domains = c.domains.length ? c.domains.join(', ') : 'SaaS';
   if (BUSINESS_TITLES.has(c.title)) {
+    const marketing = MARKETING_TITLES.has(c.title);
     return [
-      { label: 'Strategy & Planning', text: 'Go-to-market planning, roadmap prioritisation, forecasting and KPI tracking.' },
-      { label: 'Stakeholder Management', text: 'Executive reporting, client workshops, negotiation and cross-team alignment.' },
+      marketing
+        ? { label: 'Campaigns & Growth', text: 'Paid and organic channels, funnel analysis, A/B testing and monthly KPI reports.' }
+        : { label: 'Delivery & Planning', text: 'Scope and backlog, sprint planning, estimation, risk and change management.' },
+      { label: 'Client Communication', text: 'Client calls and workshops in English, status reports and cross-team alignment.' },
       { label: 'Tools', text: c.skills.join(', ') },
       { label: 'Domain Knowledge', text: domains },
     ];
@@ -169,7 +301,7 @@ function projects(c: Candidate, i: number, base: number): CvProject[] {
     const kind = PROJECT_KINDS[(i + k * 2) % PROJECT_KINDS.length];
     return {
       name: `${domains[k % domains.length]} ${kind}`,
-      role: k === 0 && rank >= 3 ? 'Technical Lead' : c.title,
+      role: k === 0 && rank >= 3 && !/Lead|Architect/.test(c.title) ? 'Tech Lead' : c.title,
       period: `${month(monthsBack(base, 10 + k * 14))} – ${month(monthsBack(base, k * 14))}`,
       description: `Delivered ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind.toLowerCase()} for a client with ${50 + ((i * 11) % 400)}k users: requirements, design, build, release and support. Team of ${5 + (i % 5)}.`,
       tech: c.skills.slice(k, k + 4),
@@ -179,11 +311,30 @@ function projects(c: Candidate, i: number, base: number): CvProject[] {
 const month = (m: string) => m.replace('-', '/');
 
 /**
- * Full CV profile (headline, summary, jobs, education...) for every candidate except about half of the
- * manually added ones, which stay bare the way a quick intake form leaves them.
+ * The base seed draws skills from the whole vocabulary; this gives each candidate a stack that fits the role
+ * (one of the role's variants, by index, as many skills as were drawn) and lifts the level to the role's floor.
+ * Rng-free, so every later draw is unchanged. The CV line the base seed wrote follows.
  */
-export function withProfiles(candidates: Candidate[], base: number): Candidate[] {
-  return candidates.map((c, i) => {
+function withRoleStack(c: Candidate, i: number): Candidate {
+  const variants = TITLE_STACKS[c.title];
+  if (!variants) return c;
+  const stack = variants[i % variants.length];
+  const skills = stack.slice(0, Math.min(stack.length, Math.max(3, c.skills.length)));
+  const rank = RANKS.indexOf(c.seniority);
+  const floor = MIN_RANK[c.title] ?? 0;
+  const seniority = rank >= 0 && rank < floor ? RANKS[floor] : c.seniority;
+  const cv = c.cv.startsWith(`${c.title} (`) ? `${c.title} (${seniority}). Skills: ${skills.join(', ')}.` : c.cv;
+  return { ...c, skills, seniority, cv };
+}
+
+/**
+ * Full CV profile (headline, summary, jobs, education...) for every candidate except about half of the
+ * manually added ones, which stay bare the way a quick intake form leaves them. With `roleStacks` (the base
+ * pool), skills and level are first fitted to the role; hand-written candidates pass `false` to keep theirs.
+ */
+export function withProfiles(candidates: Candidate[], base: number, { roleStacks = true }: { roleStacks?: boolean } = {}): Candidate[] {
+  return candidates.map((raw, i) => {
+    const c = roleStacks ? withRoleStack(raw, i) : raw;
     if (c.source === SOURCE_MANUAL && i % 2 === 0) return c;
     const rank = RANKS.indexOf(c.seniority);
     const years = rank < 0 ? 3 : YEARS[rank];
@@ -208,7 +359,7 @@ export function withProfiles(candidates: Candidate[], base: number): Candidate[]
       address: `${12 + ((i * 37) % 400)} ${STREETS[i % STREETS.length]} Street, District ${1 + (i % 10)}, ${CITIES[i % CITIES.length]}`,
       competencies: competencies(c),
       projects: projects(c, i, base),
-      certifications: (BUSINESS_TITLES.has(c.title) ? BUSINESS_CERTS : TECH_CERTS).filter((_, k) => (i + k) % 2 === 0).slice(0, 1 + (i % 3)),
+      certifications: certsFor(c.title).filter((_, k) => (i + k) % 2 === 0).slice(0, 1 + (i % 3)),
       languages: ['Vietnamese — Native', `English — ${c.english || 'Intermediate'}`, ...(i % 5 === 0 ? ['Japanese — JLPT N3'] : [])],
     };
   });
@@ -240,7 +391,7 @@ function interviewRounds(a: Application, k: number, now: number): Interview[] {
         { ...base, id: id(1), round: 'HR screening call', at: localHour(mid), durationMin: 30, mode: 'phone', place: '', interviewers: [a.addedBy], status: 'done',
           scorecards: [scorecard(a.addedBy, Math.min(now, mid + HOUR), k, 'yes', 'Motivated, salary expectation in range. Move to technical round.')] },
         { ...base, id: id(2), round: 'Technical interview', at: localHour(now + DAY * (1 + (k % 3)) + 2 * HOUR), mode: 'online', place: meet,
-          interviewers: panel(lead, 'u-quang', 'u-admin'), status: 'scheduled' },
+          interviewers: panel(lead, 'u-quang', 'u-hoa'), status: 'scheduled' },
       ];
     case 1:
       return [
@@ -277,15 +428,15 @@ function finalRounds(a: Application, k: number, now: number): Interview[] {
   const upcoming = [now + 2 * HOUR, now + DAY + HOUR, now + 6 * DAY, now + 2 * DAY + 5 * HOUR][k % 4];
   return [
     { ...base, id: id(1), round: 'Technical interview', at: localHour(tech), mode: k % 2 ? 'onsite' : 'online',
-      place: k % 2 ? 'Meeting room 2' : 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-huy', 'u-admin'], status: 'done',
+      place: k % 2 ? 'Meeting room 2' : 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-huy', 'u-hoa'], status: 'done',
       scorecards: [
         scorecard('u-huy', tech + 2 * HOUR, k, 'yes', 'Clear on fundamentals; asked good questions about the team.'),
         // The Super Admin sat in too: scored half of them, so their own "My interviews" shows both states.
-        ...(k % 2 ? [scorecard('u-admin', tech + 4 * HOUR, k + 2, 'yes', 'Good culture fit; salary expectation within budget.')] : []),
+        ...(k % 2 ? [scorecard('u-hoa', tech + 4 * HOUR, k + 2, 'yes', 'Good culture fit; salary expectation within budget.')] : []),
         ...(scored ? [scorecard('u-quang', tech + 3 * HOUR, k + 1, k % 4 === 0 ? 'strong_yes' : 'yes', 'Strong debugging; solid on testing and code review habits.')] : []),
       ] },
     { ...base, id: id(2), round: 'Final interview', at: localHour(upcoming), mode: k % 3 === 2 ? 'phone' : 'onsite',
-      place: k % 3 === 2 ? '' : 'Meeting room 1', interviewers: ['u-nam', 'u-quang', 'u-admin'], status: 'scheduled' },
+      place: k % 3 === 2 ? '' : 'Meeting room 1', interviewers: ['u-nam', 'u-quang', 'u-hoa'], status: 'scheduled' },
   ];
 }
 
@@ -295,9 +446,9 @@ function rejectedRounds(a: Application, k: number): Interview[] {
   const strong = k % 2 === 1;
   return [{
     id: `int-${a.id}-1`, round: 'Technical interview', at: localHour(at), durationMin: 60, mode: 'online',
-    place: 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-nam', 'u-admin'], status: 'done', createdBy: a.addedBy,
+    place: 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-nam', 'u-hoa'], status: 'done', createdBy: a.addedBy,
     scorecards: [
-      { ...scorecard('u-admin', at + HOUR, k, 'no', 'Agree with the panel: not ready for this level yet.'), scores: { technical: 2, communication: 3, problem: 2, culture: 3 } },
+      { ...scorecard('u-hoa', at + HOUR, k, 'no', 'Agree with the panel: not ready for this level yet.'), scores: { technical: 2, communication: 3, problem: 2, culture: 3 } },
       { ...scorecard('u-quang', at + 2 * HOUR, k, strong ? 'strong_no' : 'no', strong
         ? 'Could not explain the projects on the CV; struggled with basic data structures.'
         : 'Fine on syntax but weak on system design for this level.'), scores: { technical: 2, communication: 3, problem: 2, culture: 3 } },
@@ -384,20 +535,21 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
     if (!job || !c) continue;
     const ref = { candidateId: c.id, applicationId: a.id, jobId: job.id };
     const log = (type: Activity['type'], by: string, at: number, detail: string) => acts.push({ type, ...ref, by, at: iso(before(at)), detail });
-    // `extra` marks what the system sent by itself (acknowledgements, stage notices, invitations on scheduling).
+    // `extra` marks what the system sent by itself (acknowledgements, stage notices); invitations are ticked by whoever schedules.
     const mail = (templateId: string, by: string, at: number, vars: Record<string, string>, extra: Pick<SentEmail, 'auto' | 'interviewId'> = { auto: true }) => {
       const tpl = s.prompts.find((p) => p.id === templateId);
       if (!tpl || !c.email) return;
-      const subject = `${tpl.name} – ${job.title}`;
+      // Written in Vietnamese, like every email the system sends to candidates.
+      const { subject, body } = seedMailText(tpl, { name: c.name, job: job.title, ...vars });
       const when = iso(before(at));
-      emails.push({ id: `mail-seed-${emails.length + 1}`, ...ref, templateId, ...extra, to: c.email, subject, body: fillTemplate(tpl.text, { name: c.name, job: job.title, ...vars }), by, at: when });
+      emails.push({ id: `mail-seed-${emails.length + 1}`, ...ref, templateId, ...extra, to: c.email, subject, body, by, at: when });
       acts.push({ type: 'email_sent', ...ref, by, at: when, detail: `Email sent: ${subject}` });
     };
 
     for (const [n, ev] of (a.aiEvaluations ?? []).entries()) log('ai_evaluated', AI_ACTOR, Date.parse(ev.at) + 60_000, `AI evaluation v${n + 1}: ${ev.score}`);
     if (a.via === 'careers') mail(TEMPLATE.received, CAREERS_ACTOR, Date.parse(a.addedAt) + 60_000, {});
     const screening = a.history.find((h) => h.stage === 'screening');
-    if (screening && Number(a.id.slice(-1)) % 2 === 0) mail(TEMPLATE.update, screening.by, Date.parse(screening.at) + 30 * 60_000, { stage: stageLabel('screening', 'en') });
+    if (screening && Number(a.id.slice(-1)) % 2 === 0) mail(TEMPLATE.update, screening.by, Date.parse(screening.at) + 30 * 60_000, { stage: jobStageLabel(job, 'screening', 'vi') });
 
     let booked = Date.parse(a.history.find((h) => h.stage === 'interview')?.at ?? a.stageEnteredAt);
     for (const iv of a.interviews ?? []) {
@@ -405,7 +557,7 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
       // Booked a few days ahead, never after the round itself, never before the previous booking.
       const bookedAt = before(Math.max(booked, Math.min(start - 3 * DAY, start - 2 * HOUR)));
       log('interview_scheduled', iv.createdBy, bookedAt, `${iv.round} scheduled for ${interviewTime(iv.at)}`);
-      mail(TEMPLATE.interview, iv.createdBy, bookedAt + 60_000, { time: interviewTime(iv.at), place: iv.place || 'Phone call' }, { auto: true, interviewId: iv.id });
+      mail(TEMPLATE.interview, iv.createdBy, bookedAt + 60_000, interviewMailVars(iv, job), { interviewId: iv.id });
       if (iv.status === 'cancelled') log('interview_cancelled', iv.createdBy, Math.min(start - HOUR, bookedAt + 6 * HOUR), `${iv.round} cancelled`);
       for (const sc of iv.scorecards) log('scorecard_submitted', sc.by, Date.parse(sc.at), `Scorecard for ${iv.round}: ${sc.recommendation}`);
       booked = bookedAt + HOUR;

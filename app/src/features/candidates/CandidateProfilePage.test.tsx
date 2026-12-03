@@ -5,6 +5,7 @@ import { buildMockupFixture } from '../../data/fixtureMockup';
 import { toast } from '../../components/Toast';
 import { buildSeed } from '../../data/seed';
 import { useStore } from '../../store/store';
+import { formatDate } from '../../i18n/dates';
 import { CandidateProfilePage } from './CandidateProfilePage';
 
 vi.mock('../../components/Toast', () => ({ toast: vi.fn(), Toaster: () => null }));
@@ -195,7 +196,7 @@ describe('CandidateProfilePage', () => {
     fireEvent.blur(screen.getByLabelText('Current Role'));
     const c = useStore.getState().candidates[0];
     expect(c.updatedBy).toBe('u-admin');
-    expect((screen.getByTestId('candidate-detail-lastupdatedby-input') as HTMLInputElement).value).toMatch(/^Super Admin · \d{2}\/\d{2}\/\d{4}$/);
+    expect((screen.getByTestId('candidate-detail-lastupdatedby-input') as HTMLInputElement).value).toMatch(/^Super Admin · [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
   });
 
   it('shows location, source, added date and years of experience', () => {
@@ -203,7 +204,8 @@ describe('CandidateProfilePage', () => {
     renderAt(`/candidates/${id}`);
     expect(screen.getByLabelText('Location')).toHaveValue(c.location ?? '');
     expect(screen.getByLabelText('Source')).toHaveValue(c.source);
-    expect(screen.getByLabelText('Added to pool')).toHaveValue(c.createdAt.slice(8, 10) + '/' + c.createdAt.slice(5, 7) + '/' + c.createdAt.slice(0, 4));
+    // The app's date format, like the pool table ("Aug 23, 2026").
+    expect(screen.getByLabelText('Added to pool')).toHaveValue(formatDate(c.createdAt.slice(0, 10), 'en'));
     expect(screen.getByLabelText('Years of experience')).toBeInTheDocument();
   });
 

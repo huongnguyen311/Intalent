@@ -1,7 +1,8 @@
 import { FORWARD_STAGES, isClosedOut, isEnded } from '../../domain/stages';
-import { HANDOFF_TARGET, interviewTime, isLocked, offerFinal } from '../../domain/hiring';
-import type { Activity, Application, Interview, Offer, Scorecard, SentEmail } from '../../domain/types';
+import { HANDOFF_TARGET, interviewTime, isLocked, missingVars, offerFinal } from '../../domain/hiring';
+import type { Activity, Application, Interview, Offer, Scorecard, SentEmail, Stage } from '../../domain/types';
 import { stageEnabled } from '../../domain/pipelineConfig';
+import { canChangeRoundResult, isBefore, RESULT_HISTORY_MAX } from '../../domain/rounds';
 import { criteriaOf, lockedKeys, templateFor, validScores } from '../../domain/scorecard';
 import type { DemoActions, Env, Get, Set } from './types';
 
@@ -9,6 +10,9 @@ type Keys =
   | 'sendEmail'
   | 'scheduleInterview'
   | 'cancelInterview'
+  | 'rescheduleInterview'
+  | 'setRoundResult'
+  | 'changeRoundResult'
   | 'submitScorecard'
   | 'saveOffer'
   | 'markOfferSent'
@@ -31,13 +35,17 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
     }));
   };
   /** Moves forward to `to` when the application is still before it (never backwards, never out of Rejected). */
-  const advanceTo = (appId: string, to: 'interview' | 'offer' | 'hired', by: string, note: string) => {
+  const advanceTo = (appId: string, to: Stage, by: string, note: string) => {
     const order: string[] = FORWARD_STAGES;
     const app = findApp(appId);
     // Like an automation, never into a column this job has removed (Hired is always there).
     const job = app && get().jobs.find((j) => j.id === app.jobId);
     if (job && !stageEnabled(job, to)) return;
-    if (app && order.includes(app.stage) && order.indexOf(app.stage) < order.indexOf(to)) get().moveStage(appId, to, by, undefined, note);
+    if (!app) return;
+    // "Before" follows the job's own column order (a job may run its rounds in another order than the standard one).
+    const apps = job ? get().applications.filter((a) => a.jobId === job.id) : [];
+    const earlier = job ? isBefore(job, app.stage, to, apps) : order.includes(app.stage) && order.indexOf(app.stage) < order.indexOf(to);
+    if (earlier) get().moveStage(appId, to, by, undefined, note);
   };
 
   return {
@@ -45,6 +53,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       const candidate = get().candidates.find((c) => c.id === input.candidateId);
       const to = candidate?.email?.trim();
       if (!candidate || !to || !input.subject.trim() || !input.body.trim()) return null;
+      // An unfilled {{placeholder}} never reaches a candidate (the composer and automatic emails check first).
+      if (missingVars(input.subject, input.body).length) return null;
       const email: SentEmail = {
         id: env.id('mail'),
         candidateId: candidate.id,
@@ -72,15 +82,75 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       if (!app || isLocked(app) || isEnded(app.stage)) return null;
       if (!input.round.trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.at) || input.interviewers.length === 0) return null;
       if (!(input.durationMin > 0)) return null;
+      const { stage, ...rest } = input;
       const interview: Interview = {
-        id: env.id('int'), ...input, round: input.round.trim(), place: input.place.trim(),
+        id: env.id('int'), ...rest, ...(stage ? { stage } : {}), round: input.round.trim(), place: input.place.trim(),
         status: 'scheduled', scorecards: [], createdBy: by,
       };
       patchApp(appId, (a) => ({ ...a, interviews: [...(a.interviews ?? []), interview] }), {
         type: 'interview_scheduled', by, detail: `${interview.round} scheduled for ${interviewTime(interview.at)}`,
       });
-      if (opts?.advance !== false) advanceTo(appId, 'interview', by, `${interview.round}: ${interviewTime(interview.at)}`);
+      // A round picked from the pipeline moves the card to that round; a free-text round to the first interview column.
+      if (opts?.advance !== false) advanceTo(appId, stage ?? 'interview', by, `${interview.round}: ${interviewTime(interview.at)}`);
       return interview;
+    },
+
+    rescheduleInterview(appId, interviewId, input, by) {
+      const app = findApp(appId);
+      const iv = app?.interviews?.find((i) => i.id === interviewId);
+      if (!app || !iv || isLocked(app) || iv.status !== 'scheduled') return null;
+      if (!input.round.trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.at) || input.interviewers.length === 0 || !(input.durationMin > 0)) return null;
+      const { stage, ...rest } = input;
+      const moved = rest.at !== iv.at;
+      const next: Interview = {
+        ...iv, ...rest, stage, round: input.round.trim(), place: input.place.trim(),
+        // Only a new time counts as a reschedule; fixing the room or the panel keeps the original "moved from".
+        ...(moved ? { rescheduledFrom: iv.at } : {}),
+      };
+      if (!next.stage) delete next.stage;
+      const what = moved ? `${interviewTime(iv.at)} → ${interviewTime(next.at)}` : 'details updated';
+      patchApp(appId, (a) => ({ ...a, interviews: a.interviews?.map((i) => (i.id === interviewId ? next : i)) }), {
+        type: 'interview_rescheduled', by, detail: `${next.round} rescheduled: ${what}`,
+      });
+      return next;
+    },
+
+    setRoundResult(appId, interviewId, outcome, by, note) {
+      const app = findApp(appId);
+      const iv = app?.interviews?.find((i) => i.id === interviewId);
+      if (!app || !iv || isLocked(app) || iv.status === 'cancelled') return false;
+      // A verdict needs something to decide on: the round has run, or at least one interviewer has sent a scorecard.
+      if (iv.status !== 'done' && iv.scorecards.length === 0) return false;
+      const result = { outcome, by, at: env.now(), ...(note?.trim() ? { note: note.trim() } : {}) };
+      patchApp(appId, (a) => ({ ...a, interviews: a.interviews?.map((i) => (i.id === interviewId ? { ...i, result } : i)) }), {
+        type: 'round_result', by, detail: `${iv.round}: ${outcome === 'pass' ? 'passed' : 'failed'}${result.note ? ` (${result.note})` : ''}`,
+      });
+      return true;
+    },
+
+    changeRoundResult(appId, interviewId, outcome, by, reason) {
+      const app = findApp(appId);
+      const iv = app?.interviews?.find((i) => i.id === interviewId);
+      const why = reason.trim();
+      if (!app || !iv?.result || isLocked(app) || !why) return false;
+      if (!canChangeRoundResult(get().users.find((u) => u.id === by), iv)) return false;
+      const from = iv.result.outcome;
+      if (from === outcome) return false;
+      const at = env.now();
+      const change = { from, ...(outcome ? { outcome } : {}), by, at, reason: why };
+      const word = (o?: 'pass' | 'fail') => (o === 'pass' ? 'passed' : o === 'fail' ? 'failed' : 'cleared');
+      patchApp(appId, (a) => ({
+        ...a,
+        interviews: a.interviews?.map((i) => {
+          if (i.id !== interviewId) return i;
+          const { result: _old, ...rest } = i;
+          const resultHistory = [...(i.resultHistory ?? []), change].slice(-RESULT_HISTORY_MAX);
+          return { ...rest, ...(outcome ? { result: { outcome, by, at, note: why } } : {}), resultHistory };
+        }),
+      }), {
+        type: 'round_result_changed', by, detail: `${iv.round}: ${word(from)} → ${word(outcome)}. Reason: ${why}`,
+      });
+      return true;
     },
 
     cancelInterview(appId, interviewId, by) {

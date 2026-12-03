@@ -7,7 +7,8 @@ import { COUNTRIES, DEFAULT_COMPANY, isValidSlug, slugify, TIMEZONES, type Compa
 import { normalizeEmail } from '../../domain/normalize';
 import { homeFor, ROLES, type Role } from '../../domain/permissions';
 import type { Lang, User } from '../../domain/types';
-import { useT } from '../../i18n/i18n';
+import { roleLabel } from '../../domain/displayLabels';
+import { useLang, useT } from '../../i18n/i18n';
 import { pickData, PERSIST_VERSION } from '../../store/persist';
 import {
   activeWorkspaceId, checkToken, consumeToken, demoHash, enterWorkspace, registerWorkspace, setActiveWorkspace, slugTaken, listWorkspaces, workspaceUsers,
@@ -79,6 +80,7 @@ const STEPS = ['account', 'verify', 'workspace', 'invite'] as const;
  */
 export function SignupPage() {
   const t = useT();
+  const [lang] = useLang();
   const [params] = useSearchParams();
   const resumed = readDraft();
   const resumeVerified = !!resumed && params.get('verified') === resumed.token && tokenUsed(resumed.token);
@@ -266,7 +268,7 @@ export function SignupPage() {
           <div key={i} className="grid grid-cols-[1fr_150px] gap-2">
             <input aria-label={t('signup.inviteEmail', { n: i + 1 })} placeholder="name@company.com" className={FIELD} value={inv.email} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))} />
             <select aria-label={t('signup.inviteRole', { n: i + 1 })} className={FIELD} value={inv.role} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, role: e.target.value as Role } : x)))}>
-              {INVITE_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+              {INVITE_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r, lang)}</option>)}
             </select>
           </div>
         ))}

@@ -9,6 +9,7 @@ import { useLang, useT } from '../../i18n/i18n';
 import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { OfferResponse } from './OfferResponse';
+import { useEmployerName } from '../careers/branding';
 
 const INPUT = 'w-full h-11 px-4 rounded-lg bg-background-light ring-1 ring-gray-200 focus:ring-2 focus:ring-primary outline-none text-sm';
 const CV_LIMITS = { ...UPLOAD_LIMITS, extensions: ['pdf', 'docx'] };
@@ -74,6 +75,7 @@ export function CandidatePortal() {
 
 function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string }) {
   const t = useT('careers');
+  const employer = useEmployerName();
   const [lang] = useLang('careers');
   const taxonomy = useStore((s) => s.taxonomy);
   const applications = useStore((s) => s.applications);
@@ -154,7 +156,7 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
             </span>
             <div className="min-w-0">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight truncate">{t('portal.hello', { name: c.name })}</h1>
-              <p className="text-sm text-white/65 mt-1 max-w-xl">{t('portal.subtitle')}</p>
+              <p className="text-sm text-white/65 mt-1 max-w-xl">{t('portal.subtitle', { company: employer })}</p>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-3 shrink-0">
@@ -307,7 +309,7 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
 
       <Card title={t('portal.pro.title')} icon="verified_user">
         <p className="mb-4 rounded-lg bg-amber-50 text-amber-800 ring-1 ring-amber-200 px-3 py-2 text-xs flex items-start gap-2">
-          <span aria-hidden="true" className="material-symbols-outlined text-[16px] mt-px">info</span>{t('portal.pro.hint')}
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] mt-px">info</span>{t('portal.pro.hint', { company: employer })}
         </p>
         <div className="grid grid-cols-2 gap-4">
           <Field id="pt-seniority" label={t('portal.pro.seniority')}>

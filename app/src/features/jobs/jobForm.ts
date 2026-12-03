@@ -1,3 +1,4 @@
+import { STANDARD_SLA } from '../../domain/defaultPipeline';
 import { guessDepartment } from '../../domain/department';
 import { normalizeRole } from '../../domain/permissions';
 import type { Education, Jd, Job, User, Workplace } from '../../domain/types';
@@ -47,7 +48,8 @@ export const recruiterOptions = (users: User[], selected: string[]): User[] => {
   return users.filter((u) => selected.includes(u.id) || (active.has(u.id) && isRecruiterRole(u.role)));
 };
 
-export const DEFAULT_SLA: Job['stageSla'] = { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 };
+/** Standard SLA per column (see domain/defaultPipeline). */
+export const DEFAULT_SLA: Job['stageSla'] = STANDARD_SLA;
 export const LEVELS = ['Junior', 'Middle', 'Senior', 'Lead'];
 export const EMPLOYMENTS = ['Full-time', 'Part-time', 'Contract', 'Internship'];
 

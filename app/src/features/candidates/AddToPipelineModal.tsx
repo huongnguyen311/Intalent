@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { jobsInScope } from '../../domain/permissions';
 import { SOURCE_TALENT_POOL } from '../../domain/sources';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { Stage } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 import { me, useMe } from '../../store/session';
@@ -114,7 +114,7 @@ export function AddToPipelineModal({ open, onClose, candidateIds: fixedIds, jobI
                   <span className="font-medium">{p.name}</span>
                   {r && (
                     <span className={`text-xs font-medium ${r.ok ? 'text-green-700 dark:text-green-300' : 'text-amber-700 dark:text-amber-300'}`}>
-                      {r.ok ? t('atp.added') : 'stage' in r ? t('intake.toast.alreadyInJob', { stage: stageLabel(r.stage, lang) }) : t('pipeline.jobNotOpen')}
+                      {r.ok ? t('atp.added') : 'stage' in r ? t('intake.toast.alreadyInJob', { stage: jobStageLabel(jobs.find((j) => j.id === jobId), r.stage, lang) }) : t('pipeline.jobNotOpen')}
                     </span>
                   )}
                 </li>

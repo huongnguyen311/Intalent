@@ -12,6 +12,7 @@ import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { fullDate } from '../jds/format';
 import { PipelineWorkspace } from '../pipeline/PipelineWorkspace';
+import { JobDetailsTab } from './JobDetailsTab';
 import { CampaignsTab, CandidatesTab } from './JobTabs';
 import { ago, editorPath } from './jobForm';
 import { useJobActions } from './useJobActions';
@@ -21,7 +22,10 @@ const SECONDARY =
 const PRIMARY =
   'h-10 px-5 bg-brand-accent hover:bg-brand-strong text-white text-sm font-bold rounded-full shadow-lg shadow-orange-500/20 transition-colors flex items-center gap-2 whitespace-nowrap';
 
-const TABS: Array<['pipeline' | 'candidates' | 'campaigns', TKey, string]> = [
+type JobTab = 'details' | 'pipeline' | 'candidates' | 'campaigns';
+const TABS: Array<[JobTab, TKey, string]> = [
+  // App only: the mockup has no Details tab, so `?fixture=mockup` keeps its three tabs.
+  ['details', 'jobs.tab.details', 'description'],
   ['pipeline', 'jobs.tab.pipeline', 'view_kanban'],
   ['candidates', 'jobs.tab.candidates', 'group'],
   ['campaigns', 'jobs.tab.campaigns', 'campaign'],
@@ -35,13 +39,14 @@ export function JobDetailPage() {
   const job = useStore((s) => jobsInScope(user, s.jobs).find((j) => j.id === id));
   const canEdit = can(user, 'job.edit');
   const users = useStore((s) => s.users);
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('pipeline');
+  const fixture = isFixtureMode();
+  // A job waiting for approval opens on Details, so the approver reads it before "Approve & publish" / "Send back".
+  const [tab, setTab] = useState<JobTab>(() => (!fixture && job?.status === 'pending_approval' ? 'details' : 'pipeline'));
   // Tab counts (app only; the mockup's tabs are plain labels).
   const counts = {
     candidates: useStore((s) => s.applications.filter((a) => a.jobId === id).length),
     campaigns: useStore((s) => s.campaigns.filter((c) => !!id && campaignJobIds(c, { jobs: s.jobs, applications: s.applications }).includes(id)).length),
   };
-  const fixture = isFixtureMode();
   const { actionsFor, dialog } = useJobActions();
 
   if (!job) {
@@ -106,18 +111,19 @@ export function JobDetailPage() {
           )}
 
           <div role="tablist" className="ui-tabs flex gap-8 border-b border-line dark:border-dark-raised">
-            {TABS.map(([key, label, icon]) => (
+            {TABS.filter(([key]) => !fixture || key !== 'details').map(([key, label, icon]) => (
               <button
                 key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
                 className={`ui-tab ty-tab pb-3 text-sm font-bold border-b-2 transition-colors ${tab === key ? 'border-primary text-primary' : 'border-transparent text-ink-muted hover:text-slate-800'}`}
               >
                 {!fixture && <span aria-hidden="true" className="material-symbols-outlined">{icon}</span>}
                 {t(label)}
-                {!fixture && key !== 'pipeline' && <span aria-hidden="true" className="ui-tab-count">{counts[key]}</span>}
+                {!fixture && key !== 'pipeline' && key !== 'details' && <span aria-hidden="true" className="ui-tab-count">{counts[key]}</span>}
               </button>
             ))}
           </div>
 
+          {tab === 'details' && <JobDetailsTab job={job} />}
           {tab === 'pipeline' && <PipelineWorkspace job={job} />}
           {tab === 'candidates' && <CandidatesTab job={job} />}
           {tab === 'campaigns' && <CampaignsTab job={job} />}

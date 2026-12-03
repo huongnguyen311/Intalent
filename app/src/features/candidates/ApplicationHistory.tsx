@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from '../../components/Toast';
-import { shortDate } from '../../domain/hiring';
+import { dayLabel } from './dayLabel';
 import { can, jobsInScope } from '../../domain/permissions';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
+import { roundHistory, roundLabel } from '../../domain/rounds';
 import type { Candidate, Recommendation } from '../../domain/types';
 import { userName } from '../../domain/users';
+import { actorLabel, sourceLabel } from '../../domain/sources';
 import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { me, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
@@ -45,7 +47,7 @@ export function ApplicationHistory({ c, showFeedback }: { c: Candidate; showFeed
   const fb = feedbackSummary(apps);
   const [flagging, setFlagging] = useState(false);
   const [reason, setReason] = useState('');
-  const name = (id: string) => userName(users, id) || id;
+  const name = (id: string) => actorLabel(userName(users, id) || id, lang);
 
   const flag = () => {
     const r = reason.trim();
@@ -102,15 +104,19 @@ export function ApplicationHistory({ c, showFeedback }: { c: Candidate; showFeed
             </div>
           )}
           {apps.map((a) => {
-            const title = jobs.find((j) => j.id === a.jobId)?.title ?? a.jobId;
-            const cards = showFeedback ? (a.interviews ?? []).flatMap((iv) => iv.scorecards.map((sc) => ({ ...sc, round: iv.round }))) : [];
+            const job = jobs.find((j) => j.id === a.jobId);
+            const title = job?.title ?? a.jobId;
+            // Interview rounds as "Round · interviewers · result", oldest first (staff only, like the scorecards).
+            const rounds = showFeedback ? roundHistory(a) : [];
+            const cards = showFeedback ? (a.interviews ?? []).flatMap((iv) => iv.scorecards.map((sc) => ({ ...sc, round: roundLabel(iv, job, lang) }))) : [];
             const comments = showFeedback ? a.comments : [];
             const stars = showFeedback ? a.ratings ?? [] : [];
             const avg = stars.length ? Math.round((stars.reduce((s, r) => s + r.stars, 0) / stars.length) * 10) / 10 : undefined;
             const via = t(`via.${a.via}` as TKey);
             // "Talent Pool · Talent Pool", "Careers page · Careers site": the channel only shows when it adds something.
-            const viaShown = a.source && a.source.toLowerCase().includes(via.split(' ')[0].toLowerCase()) ? '' : via;
-            const meta = [a.source, viaShown, t('profile.app.addedBy', { name: name(a.addedBy) }), shortDate(a.addedAt)].filter(Boolean);
+            const source = sourceLabel(a.source, lang);
+            const viaShown = source && source.toLowerCase().includes(via.split(' ')[0].toLowerCase()) ? '' : via;
+            const meta = [source, viaShown, t('profile.app.addedBy', { name: name(a.addedBy) }), dayLabel(a.addedAt)].filter(Boolean);
             return (
               <article key={a.id} className={ITEM} data-testid={`application-${a.jobId}`}>
                 <header className="flex flex-wrap items-start justify-between gap-2">
@@ -124,7 +130,7 @@ export function ApplicationHistory({ c, showFeedback }: { c: Candidate; showFeed
                   </div>
                   <span className="flex items-center gap-2 shrink-0">
                     {avg !== undefined && <span className="flex items-center gap-0.5 text-xs font-semibold text-amber-600"><span aria-hidden="true" className="material-symbols-outlined text-[14px]">star</span>{avg}</span>}
-                    <span className={`${PILL} ${STAGE_TONE[a.stage] ?? 'bg-white dark:bg-dark-surface border border-line dark:border-dark-line text-ink dark:text-white'}`}>{stageLabel(a.stage, lang)}</span>
+                    <span className={`${PILL} ${STAGE_TONE[a.stage] ?? 'bg-white dark:bg-dark-surface border border-line dark:border-dark-line text-ink dark:text-white'}`}>{jobStageLabel(job, a.stage, lang)}</span>
                   </span>
                 </header>
                 {showFeedback && a.stage === 'rejected' && (a.rejectedCode || a.rejectedReason) && (
@@ -132,13 +138,28 @@ export function ApplicationHistory({ c, showFeedback }: { c: Candidate; showFeed
                     <b>{t('profile.feedback.rejectedFor')}</b> {[a.rejectedCode && t(`reject.${a.rejectedCode}` as TKey), a.rejectedReason].filter(Boolean).join(' · ')}
                   </p>
                 )}
+                {rounds.length > 0 && (
+                  <ol className="space-y-1 mt-3" data-testid={`rounds-${a.jobId}`}>
+                    {rounds.map((iv) => (
+                      <li key={iv.id} className="text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-semibold text-ink dark:text-white">{roundLabel(iv, job, lang)}</span>
+                        <span className="text-ink-muted text-xs">· {iv.interviewers.map(name).join(', ')} · {dayLabel(iv.at)} ·</span>
+                        {iv.result ? (
+                          <span className={`${PILL} ${iv.result.outcome === 'pass' ? REC_TONE.yes : REC_TONE.strong_no}`}>{t(iv.result.outcome === 'pass' ? 'round.result.pass' : 'round.result.fail')}</span>
+                        ) : (
+                          <span className="text-ink-muted text-xs">{t(`interview.status.${iv.status}` as TKey)}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 {cards.length > 0 && (
                   <ul className="space-y-1.5 mt-3">
                     {cards.map((sc, i) => (
                       <li key={i} className="text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className={`${PILL} ${REC_TONE[sc.recommendation]}`}>{t(`scorecard.rec.${sc.recommendation}` as TKey)}</span>
                         <span className="text-ink dark:text-white">{sc.round}</span>
-                        <span className="text-ink-muted text-xs">· {name(sc.by)} · {shortDate(sc.at)}</span>
+                        <span className="text-ink-muted text-xs">· {name(sc.by)} · {dayLabel(sc.at)}</span>
                         {sc.note && <span className="w-full text-ink-muted italic">“{sc.note}”</span>}
                       </li>
                     ))}
@@ -148,7 +169,7 @@ export function ApplicationHistory({ c, showFeedback }: { c: Candidate; showFeed
                   <ul className="space-y-1 border-t border-line dark:border-dark-raised pt-2 mt-3">
                     {comments.slice(-3).map((cm, i) => (
                       <li key={i} className="text-sm text-ink dark:text-white">
-                        {cm.text} <span className="text-xs text-ink-muted">— {name(cm.by)}, {shortDate(cm.at)}</span>
+                        {cm.text} <span className="text-xs text-ink-muted">— {name(cm.by)}, {dayLabel(cm.at)}</span>
                       </li>
                     ))}
                     {comments.length > 3 && <li className="text-xs text-ink-muted">{t('profile.feedback.moreComments', { n: comments.length - 3 })}</li>}

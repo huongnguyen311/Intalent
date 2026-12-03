@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeed } from '../data/seed';
 import {
-  campaignJobIds, campaignJobRows, campaignPerformance, campaignPickable, campaignStats, canEdit, creditedCampaign, effectiveStatus,
+  campaignJobIds, campaignJobRows, campaignPerformance, campaignPickable, campaignStats, canEdit, creditedCampaign, displayStatus, effectiveStatus,
   filledHires, launchStatus, nextCampaignCode, pastEnd, targetHires,
 } from './campaigns';
 import type { Application, Campaign, Job } from './types';
@@ -66,6 +66,22 @@ describe('campaign codes and lifecycle', () => {
 
   it('an unknown stored status reads as completed', () => {
     expect(effectiveStatus(campaign({ status: 'ended' as Campaign['status'] }), '2026-11-20')).toBe('completed');
+  });
+
+  it('displays an active or scheduled campaign as completed once its end date has passed', () => {
+    expect(displayStatus(campaign({ status: 'active', start: '2026-11-01', end: '2026-11-30' }), '2026-12-03')).toBe('completed');
+    expect(displayStatus(campaign({ status: 'active', start: '2026-11-01', end: '2026-11-30' }), '2026-11-30')).toBe('active');
+    expect(displayStatus(campaign({ status: 'scheduled', start: '2026-11-01', end: '2026-11-30' }), '2026-12-03')).toBe('completed');
+    expect(displayStatus(campaign({ status: 'scheduled', start: '2026-12-01', end: '2026-12-31' }), '2026-12-03')).toBe('active');
+    expect(displayStatus(campaign({ status: 'scheduled', start: '2026-12-10', end: '2026-12-31' }), '2026-12-03')).toBe('scheduled');
+  });
+
+  it('leaves draft, paused and cancelled campaigns alone past their end date, and never changes stored data', () => {
+    for (const status of ['draft', 'paused', 'cancelled'] as const) {
+      const c = campaign({ status, start: '2026-11-01', end: '2026-11-30' });
+      expect(displayStatus(c, '2026-12-03')).toBe(status);
+      expect(c.status).toBe(status);
+    }
   });
 
   it('launch gives scheduled for a future start, else active', () => {

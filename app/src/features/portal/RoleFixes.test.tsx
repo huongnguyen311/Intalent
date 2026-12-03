@@ -23,7 +23,9 @@ describe('UX fixes per role', () => {
   it('a drawer opened from My interviews leaves stage moves to the Pipeline and links the CV', () => {
     signInAs('u-nam');
     const app = useStore.getState().applications.find((a) => a.stage === 'interview' && a.interviews?.some((i) => i.interviewers.includes('u-nam') && i.status === 'scheduled'))!;
-    renderAt('/my-interviews');
+    // Open the week the round falls in, whatever weekday the suite runs on.
+    const round = app.interviews!.find((i) => i.interviewers.includes('u-nam') && i.status === 'scheduled')!;
+    renderAt(`/my-interviews?d=${round.at.slice(0, 10)}`);
     const name = useStore.getState().candidates.find((c) => c.id === app.candidateId)!.name;
     fireEvent.click(screen.getAllByText(name)[0]);
     expect(screen.queryByRole('button', { name: /Move to/ })).toBeNull();
@@ -42,7 +44,7 @@ describe('UX fixes per role', () => {
         interviews: a.interviews!.map((i) => (i.id === iv.id ? { ...i, scorecards: [{ by: 'u-huy', at: i.at, scores: { technical: 5, communication: 5, problem: 5, culture: 5 }, recommendation: 'strong_yes' as const, note: 'Hire!' }] } : i)),
       } : a)),
     });
-    renderAt('/my-interviews');
+    renderAt(`/my-interviews?d=${iv.at.slice(0, 10)}`);
     const name = useStore.getState().candidates.find((c) => c.id === app.candidateId)!.name;
     fireEvent.click(screen.getAllByText(name)[0]);
     const drawer = screen.getByRole('dialog');

@@ -1,6 +1,7 @@
 import type { CompanySettings } from '../domain/company';
 import type { DemoState, User } from '../domain/types';
 import { buildSeed } from './seed';
+import { initialDefaultPipeline } from '../domain/defaultPipeline';
 
 export interface NewWorkspaceInput {
   company: CompanySettings;
@@ -26,7 +27,7 @@ export function newWorkspaceState({ company, owner, sampleData }: NewWorkspaceIn
   return {
     candidates: [], applications: [], jobs: [], campaigns: [], notes: [], activities: [joined],
     users: [owner], jds: [], taxonomy: [], prompts: seed.prompts, chats: [], emails: [],
-    company, ui,
+    company, ui, defaultPipeline: initialDefaultPipeline(),
   };
 }
 
@@ -36,6 +37,6 @@ export function blankWorkspace(company: CompanySettings): DemoState {
   return {
     candidates: [], applications: [], jobs: [], campaigns: [], notes: [], activities: [],
     users: [], jds: [], taxonomy: [], prompts: seed.prompts, chats: [], emails: [],
-    company, ui: { lang: company.language, careersLang: company.language, piiUnlocked: false },
+    company, ui: { lang: company.language, careersLang: company.language, piiUnlocked: false }, defaultPipeline: initialDefaultPipeline(),
   };
 }

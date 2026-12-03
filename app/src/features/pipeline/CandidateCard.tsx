@@ -7,7 +7,10 @@ import { awaitsScorecardFrom } from '../../domain/hiring';
 import { daysInStage, isOverSla } from '../../domain/pipeline';
 import type { Application, Candidate, Job, Stage } from '../../domain/types';
 import { canMoveTo, normalizeRole } from '../../domain/permissions';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { sourceLabel } from '../../domain/sources';
+import { useShowNew } from '../../hooks';
+import { latestRoundResult, roundLabel } from '../../domain/rounds';
 import { useMe } from '../../store/session';
 import { fullDate } from '../jds/format';
 
@@ -46,11 +49,12 @@ const CARD = 'relative group bg-white dark:bg-dark-surface rounded-lg border bor
  */
 export function CardBody({ app, candidate, job, menu, showJob }: BodyProps) {
   const t = useT();
+  const [lang] = useLang();
   const name = candidate?.name ?? app.candidateId;
   const late = isOverSla(app, job);
   return (
     <>
-      <div className="font-bold text-[13px] text-slate-800 dark:text-white leading-tight line-clamp-2 break-words" title={`${name} · ${app.source} · ${t('pipeline.card.added', { date: fullDate(app.addedAt) })}`}>{name}</div>
+      <div className="font-bold text-[13px] text-slate-800 dark:text-white leading-tight line-clamp-2 break-words" title={`${name} · ${sourceLabel(app.source, lang)} · ${t('pipeline.card.added', { date: fullDate(app.addedAt) })}`}>{name}</div>
       {showJob ? (
         // Long job titles wrap to a second line before clipping; the full title is in the tooltip.
         <div className="text-xs text-gray-500 dark:text-gray-400 flex items-start gap-1 min-w-0" title={job.title}>
@@ -63,6 +67,7 @@ export function CardBody({ app, candidate, job, menu, showJob }: BodyProps) {
       <div className="flex items-center gap-1.5 text-2xs min-w-0 min-h-6">
         <AiBadge app={app} />
         <SlaChip days={daysInStage(app)} sla={job.stageSla[app.stage]} late={late} />
+        <RoundChip app={app} job={job} />
         {menu && <span className="ml-auto -mr-1.5">{menu}</span>}
       </div>
       <HiringLine app={app} />
@@ -80,6 +85,7 @@ const PILL = 'shrink-0 h-5 px-1.5 rounded-md flex items-center gap-0.5 text-2xs 
 function AiBadge({ app }: { app: Application }) {
   const t = useT();
   const user = useMe();
+  const showNew = useShowNew();
   if (normalizeRole(user.role) === 'Interviewer' && awaitsScorecardFrom(app, user.id)) return null;
   const spark = (color?: string) => (
     <span aria-hidden="true" className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1", color }}>auto_awesome</span>
@@ -101,9 +107,11 @@ function AiBadge({ app }: { app: Application }) {
     );
   }
   // One soft yellow for every score so the pill never reads as the red/amber SLA warning; the number carries the band.
+  // App-only: a short "Fit" prefix and a tooltip that says what the number is (JD fit); the fixture keeps "✨ 54%".
+  const label = showNew ? t('ai.badge.fit', { n: e.score }) : t('ai.badge.score', { n: e.score });
   return (
-    <span data-testid="ai-pill" title={t('ai.badge.score', { n: e.score })} aria-label={t('ai.badge.score', { n: e.score })} className={`shrink-0 h-5 flex items-center gap-0.5 text-2xs font-bold tabular-nums ${AI_PILL}`}>
-      {spark()}<span>{`${e.score}%`}</span>
+    <span data-testid="ai-pill" title={label} aria-label={label} className={`shrink-0 h-5 flex items-center gap-0.5 text-2xs font-bold tabular-nums ${AI_PILL}`}>
+      {spark()}<span>{showNew ? `${t('ai.badge.fitShort')} ${e.score}%` : `${e.score}%`}</span>
     </span>
   );
 }
@@ -121,6 +129,34 @@ function SlaChip({ days, sla, late }: { days: number; sla?: number; late: boolea
       }`}
     >
       <span>{t('pipeline.daysShort', { n: days })}</span>
+    </span>
+  );
+}
+
+/**
+ * Latest round result ("Đạt" / "Không đạt") as a small chip, so a card whose round was changed to Không đạt stands out
+ * on the board. App-only: `?fixture=mockup` keeps the mockup's card.
+ */
+function RoundChip({ app, job }: { app: Application; job: Job }) {
+  const t = useT();
+  const [lang] = useLang();
+  const showNew = useShowNew();
+  const iv = showNew ? latestRoundResult(app) : undefined;
+  if (!iv?.result) return null;
+  const pass = iv.result.outcome === 'pass';
+  const outcome = t(pass ? 'round.result.pass' : 'round.result.fail');
+  const label = t('round.card', { round: roundLabel(iv, job, lang), outcome });
+  return (
+    <span
+      data-testid="round-chip"
+      title={label}
+      aria-label={label}
+      className={`shrink-0 min-w-0 h-5 px-1.5 rounded-md flex items-center gap-0.5 font-semibold ${
+        pass ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300'
+      }`}
+    >
+      <span aria-hidden="true" className="material-symbols-outlined text-[13px]">{pass ? 'check_circle' : 'cancel'}</span>
+      <span className="truncate">{outcome}</span>
     </span>
   );
 }

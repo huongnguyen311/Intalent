@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Popover } from '../../components/Popover';
+import { isFixtureMode } from '../../data/fixtureMockup';
 import { actionItems, type ActionItem } from '../../domain/actionItems';
 import { notificationsFor, unreadCount, type AppNotification } from '../../domain/notifications';
 import { can, normalizeRole } from '../../domain/permissions';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { Job } from '../../domain/types';
 import { userName } from '../../domain/users';
+import { formatDateTime } from '../../i18n/dates';
 import { useLang, useT } from '../../i18n/i18n';
 import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
@@ -14,6 +16,7 @@ import { useStore } from '../../store/store';
 export const TODO_ICON: Record<ActionItem['kind'], [string, string]> = {
   offer: ['request_quote', 'text-blue-600'],
   scorecard: ['rate_review', 'text-violet-600'],
+  schedule: ['event_busy', 'text-amber-600'],
   overdue: ['schedule', 'text-red-600'],
   new: ['fiber_new', 'text-emerald-600'],
 };
@@ -23,7 +26,11 @@ export function useTodo(): ActionItem[] {
   const apps = useStore((s) => s.applications);
   const jobs = useStore((s) => s.jobs);
   const user = useMe();
-  return useMemo(() => actionItems(apps, jobs, user), [apps, jobs, user]);
+  // App-only kind: the mockup fixture keeps its original to-do list.
+  return useMemo(() => {
+    const items = actionItems(apps, jobs, user);
+    return isFixtureMode() ? items.filter((i) => i.kind !== 'schedule') : items;
+  }, [apps, jobs, user]);
 }
 
 /** Jobs waiting for the signed-in user's approval (Recruitment Lead / Super Admin); empty for everyone else. */
@@ -71,8 +78,8 @@ export function useTodoLabels() {
     const reason =
       i.kind === 'scorecard'
         ? t('todo.kind.scorecard', { who: (i.waitingOn ?? []).map((u) => userName(users, u)).join(', ') })
-        : i.kind === 'overdue'
-          ? t('todo.kind.overdue', { stage: app ? stageLabel(app.stage, lang) : '' })
+        : i.kind === 'overdue' || i.kind === 'schedule'
+          ? t(`todo.kind.${i.kind}`, { stage: app ? jobStageLabel(jobs.find((j) => j.id === app.jobId), app.stage, lang) : '' })
           : t(`todo.kind.${i.kind}`);
     return { name, job, reason };
   };
@@ -145,7 +152,7 @@ export function TodoBell() {
                   <span aria-hidden="true" className={`material-symbols-outlined text-[18px] mt-0.5 ${NOTIF_ICON[n.kind][1]}`}>{NOTIF_ICON[n.kind][0]}</span>
                   <span className="min-w-0">
                     <span className="block text-sm text-slate-800 dark:text-white">{t(`notif.kind.${n.kind}`, { name: who, job })}</span>
-                    <span className="block text-xs text-ink-muted">{new Date(n.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                    <span className="block text-xs text-ink-muted">{formatDateTime(n.at)}</span>
                   </span>
                 </Link>
               );

@@ -102,3 +102,15 @@ describe('filter by AI score', () => {
     expect(filterApplications(apps, [], { minScore: 60 }).map((a) => a.id)).toEqual(['x']);
   });
 });
+
+describe('jobStageLabel for InApps template names', () => {
+  const vi = { stageNames: { interview: 'Phỏng vấn HR', screening: 'Vòng riêng' } };
+  it('shows the template name in the UI language when the stored name is the other language', () => {
+    expect(jobStageLabel(vi, 'interview', 'en')).toBe('HR interview');
+    expect(jobStageLabel(vi, 'interview', 'vi')).toBe('Phỏng vấn HR');
+    expect(jobStageLabel({ stageNames: { final_interview: 'Manager interview' } }, 'final_interview', 'vi')).toBe('Phỏng vấn quản lý');
+  });
+  it('keeps a name the team typed themselves', () => {
+    expect(jobStageLabel(vi, 'screening', 'en')).toBe('Vòng riêng');
+  });
+});

@@ -8,13 +8,15 @@ import { normalizeRole } from '../../domain/permissions';
 import { averageRating, daysInStage } from '../../domain/pipeline';
 import type { Application, Candidate, Job, Stage } from '../../domain/types';
 import { userName } from '../../domain/users';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { actorLabel, sourceLabel } from '../../domain/sources';
 import { me, useCan, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { fullDate } from '../jds/format';
 import { EmailComposer } from '../hiring/EmailComposer';
 import { AnswersSection, EmailsSection, HandoffBanner, HandoffSection, InterviewsSection, OfferSection } from '../hiring/HiringSections';
 import { AiEvaluationSection } from './AiEvaluationSection';
+import { RoundTrail } from '../hiring/RoundResult';
 import { MoveToMenu } from './CandidateCard';
 
 type Props = {
@@ -103,6 +105,7 @@ type BodyProps = { app: Application; job: Job; candidate?: Candidate; onMove: (t
 
 function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
   const t = useT();
+  const [lang] = useLang();
   const label = useStageName();
   const users = useStore((s) => s.users);
   const [comment, setComment] = useState('');
@@ -113,7 +116,7 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
   const interviewer = normalizeRole(user.role) === 'Interviewer';
   const blind = interviewer && awaitsScorecardFrom(app, user.id);
   useEffect(() => setComment(''), [app.id]);
-  const who = (id: string) => userName(users, id);
+  const who = (id: string) => actorLabel(userName(users, id), lang);
   const ratings = app.ratings ?? [];
   const avg = averageRating(app);
   const mine = ratings.find((r) => r.by === me())?.stars ?? 0;
@@ -126,7 +129,7 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
 
   // Stage and time in stage sit in the summary chips; the rest is the paper trail of how the application arrived.
   const facts: [string, string][] = [
-    [t('pipeline.drawer.source'), app.source],
+    [t('pipeline.drawer.source'), sourceLabel(app.source, lang)],
     [t('pipeline.drawer.via'), t(`jobs.via.${app.via}`)],
     [t('pipeline.drawer.addedBy'), who(app.addedBy)],
     [t('pipeline.drawer.added'), fullDate(app.addedAt)],
@@ -177,6 +180,8 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
             {[app.rejectedCode && t(`reject.${app.rejectedCode}`), app.rejectedReason].filter(Boolean).join(' · ')}
           </p>
         )}
+        {/* Where the candidate has been: one chip per round with its result and panel. */}
+        {!focus && <RoundTrail app={app} job={job} />}
         <HandoffBanner app={app} />
       </Wrap>
 

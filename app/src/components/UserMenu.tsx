@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { homeFor, normalizeRole, ROLES } from '../domain/permissions';
 import { CURRENT_USER_ID } from '../domain/users';
+import { roleLabel } from '../domain/displayLabels';
 import { useShowNew } from '../hooks';
 import { useLang, useT } from '../i18n/i18n';
 import { signInAs, signOut, useIsDemoWorkspace, useMe } from '../store/session';
@@ -29,7 +30,7 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
   const isDemoAdmin = user.id === CURRENT_USER_ID;
   // The demo admin keeps the mockup's exact label; anyone else shows their name and role.
   const name = isDemoAdmin ? 'Super Admin' : user.name;
-  const subtitle = isDemoAdmin ? 'SuperAdmin' : user.role;
+  const subtitle = isDemoAdmin ? (lang === 'en' ? 'SuperAdmin' : roleLabel('Super Admin', lang)) : roleLabel(user.role, lang);
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   // One demo account per role, so every role can be tried in two clicks.
   const switchable = ROLES.map((r) => users.find((u) => u.status === 'Active' && normalizeRole(u.role) === r)).filter((u): u is NonNullable<typeof u> => !!u);
@@ -37,7 +38,7 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
     signInAs(id === CURRENT_USER_ID ? undefined : id);
     setOpen(false);
     const next = users.find((u) => u.id === id);
-    toast(t('session.switched', { name: next?.name ?? '', role: next ? normalizeRole(next.role) : '' }));
+    toast(t('session.switched', { name: next?.name ?? '', role: next ? roleLabel(normalizeRole(next.role), lang) : '' }));
     navigate(homeFor(next));
   };
 
@@ -54,7 +55,7 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
     useStore.getState().resetDemo();
     setConfirming(false);
     setOpen(false);
-    toast('Demo data reset');
+    toast(t('userMenu.resetDone'));
   };
 
   return (
@@ -107,7 +108,7 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
                     className={`w-full text-left px-3 py-1.5 rounded-lg flex items-center gap-2 transition-colors ${active ? 'bg-primary/10 dark:bg-primary/20' : 'hover:bg-background-light dark:hover:bg-white/5'}`}
                   >
                     <span className="flex flex-col min-w-0 flex-1">
-                      <span className={`text-sm leading-tight truncate ${active ? 'font-semibold text-primary' : 'font-medium'}`}>{normalizeRole(u.role)}</span>
+                      <span className={`text-sm leading-tight truncate ${active ? 'font-semibold text-primary' : 'font-medium'}`}>{roleLabel(normalizeRole(u.role), lang)}</span>
                       <span className="text-xs text-gray-500 dark:text-ink-muted leading-tight truncate">{u.name}</span>
                     </span>
                     {active && <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-primary">check</span>}
@@ -117,10 +118,10 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
             </div>
           )}
           <button className={`${ITEM} flex items-center gap-2`} onClick={() => setConfirming(true)}>
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted">restart_alt</span>Reset demo data
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted">restart_alt</span>{t('userMenu.reset')}
           </button>
           <button className={`${ITEM} flex items-center gap-2`} onClick={() => { signOut(); navigate('/login'); }}>
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted">logout</span>Log out
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted">logout</span>{t('userMenu.logout')}
           </button>
         </div>
       )}
@@ -140,16 +141,16 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
       </button>
       <Modal
         open={confirming}
-        title="Reset demo data"
+        title={t('userMenu.reset')}
         onClose={() => setConfirming(false)}
         footer={
           <>
-            <button onClick={() => setConfirming(false)} className="px-4 py-2 rounded-lg text-sm font-medium border border-line dark:border-dark-line">Cancel</button>
-            <button onClick={reset} className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-white">Reset</button>
+            <button onClick={() => setConfirming(false)} className="px-4 py-2 rounded-lg text-sm font-medium border border-line dark:border-dark-line">{t('userMenu.cancel')}</button>
+            <button onClick={reset} className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-white">{t('userMenu.resetConfirm')}</button>
           </>
         }
       >
-        This restores all candidates, jobs and notes to the original demo data. Your changes will be lost.
+        {t('userMenu.resetBody')}
       </Modal>
     </div>
   );

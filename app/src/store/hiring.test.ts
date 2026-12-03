@@ -238,7 +238,8 @@ describe('seed', () => {
   it('gives interview, offer and hired applications matching records', () => {
     const store = createDemoStore(memoryStorage(), () => NOW);
     const apps = store.getState().applications;
-    expect(apps.filter((a) => a.stage === 'interview').every((a) => a.interviews?.some((i) => i.status === 'scheduled'))).toBe(true);
+    // An interview card has its round booked, or (the demo's "waiting for the result" card) a done round without a result yet.
+    expect(apps.filter((a) => a.stage === 'interview').every((a) => a.interviews?.some((i) => i.status === 'scheduled' || (i.status === 'done' && !i.result)))).toBe(true);
     expect(apps.filter((a) => a.stage === 'offer').every((a) => a.offer)).toBe(true);
     expect(apps.filter((a) => a.stage === 'hired').every((a) => a.offer?.status === 'accepted')).toBe(true);
     expect(apps.filter((a) => a.offer).every((a) => a.offer!.currency === 'VND')).toBe(true);

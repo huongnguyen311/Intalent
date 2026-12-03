@@ -1,3 +1,4 @@
+import { DateHint } from '../../../components/DateHint';
 import { campaignPickable } from '../../../domain/campaigns';
 import { can } from '../../../domain/permissions';
 import { HIRING_PRIORITIES, WORKPLACES, type HiringPriority, type Workplace } from '../../../domain/types';
@@ -29,15 +30,15 @@ export function DetailsStep({ form, onNewJd }: { form: JobForm; onNewJd: () => v
       {/* The role: what the job is (JD + title), then where it sits and how many people. */}
       <div className={GROUP}>
         <div className="grid gap-4 lg:grid-cols-2">
-          <Field id="job-jd" label={t('jobs.drawer.jd')} error={form.err('jd')}>
-            <select id="job-jd" className={FIELD} value={v.jd} onChange={(e) => (e.target.value === NEW_JD ? onNewJd() : form.pickJd(e.target.value))}>
+          <Field id="job-jd" label={t('jobs.drawer.jd')} required error={form.err('jd')}>
+            <select id="job-jd" aria-required="true" className={FIELD} value={v.jd} onChange={(e) => (e.target.value === NEW_JD ? onNewJd() : form.pickJd(e.target.value))}>
               <option value="">{t('jobs.drawer.jdNone')}</option>
               {jds.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
               {canNewJd && <option value={NEW_JD}>{t('jobs.drawer.jdNew')}</option>}
             </select>
           </Field>
-          <Field id="job-title" label={t('jobs.drawer.title')} error={form.err('title')}>
-            <input id="job-title" className={FIELD} maxLength={120} value={v.title} onChange={(e) => set.title(e.target.value)} />
+          <Field id="job-title" label={t('jobs.drawer.title')} required error={form.err('title')}>
+            <input id="job-title" aria-required="true" className={FIELD} maxLength={120} value={v.title} onChange={(e) => set.title(e.target.value)} />
           </Field>
         </div>
         <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
@@ -78,8 +79,9 @@ export function DetailsStep({ form, onNewJd }: { form: JobForm; onNewJd: () => v
               {HIRING_PRIORITIES.map((p) => <option key={p} value={p}>{t(`priority.${p}`)}</option>)}
             </select>
           </Field>
-          <Field id="job-target-date" label={t('jobs.drawer.targetDate')} error={form.err('targetDate')}>
-            <input id="job-target-date" type="date" className={FIELD} value={v.targetHiringDate} onChange={(e) => set.targetHiringDate(e.target.value)} />
+          <Field id="job-target-date" label={t('jobs.drawer.targetDate')} required error={form.err('targetDate')}>
+            <input id="job-target-date" type="date" aria-required="true" className={FIELD} value={v.targetHiringDate} onChange={(e) => set.targetHiringDate(e.target.value)} />
+            <DateHint value={v.targetHiringDate} />
           </Field>
           <div className="col-span-2 lg:col-span-1">
             <Field id="job-campaign" label={t('jobs.drawer.campaign')}>

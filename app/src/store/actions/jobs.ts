@@ -1,3 +1,4 @@
+import { copySetup } from '../../domain/defaultPipeline';
 import { isPublished } from '../../domain/jobOpenDate';
 import type { Job } from '../../domain/types';
 import { actorOf, logAudit } from './audit';
@@ -9,7 +10,7 @@ export function jobActions(
   env: Env,
 ): Pick<
   DemoActions,
-  'createJob' | 'updateJob' | 'setJobStatus' | 'requestJobApproval' | 'approveJob' | 'rejectJob'
+  'createJob' | 'updateJob' | 'setJobStatus' | 'requestJobApproval' | 'approveJob' | 'rejectJob' | 'setDefaultPipeline' | 'applyPipelineSetup'
 > {
   const touch = (id: string, change: (j: Job) => Partial<Job>): boolean => {
     if (!get().jobs.some((j) => j.id === id)) return false;
@@ -45,6 +46,18 @@ export function jobActions(
       touch(id, () => ({ ...patch, ...(patch.title !== undefined ? { title: patch.title.trim() } : {}) })),
 
     setJobStatus,
+
+    setDefaultPipeline(setup) {
+      set({ defaultPipeline: copySetup(setup) });
+      logAudit(set, get, env.now(), { type: 'settings_updated', detail: `Default pipeline: ${setup.pipeline.join(' → ')}` });
+    },
+
+    // No activity type covers pipeline settings, so applying the default to jobs is not logged per job.
+    applyPipelineSetup(jobIds, setup) {
+      let n = 0;
+      for (const id of new Set(jobIds)) if (touch(id, () => ({ ...copySetup(setup, () => env.id('r')), pipelineCustomized: undefined }))) n++;
+      return n;
+    },
 
     requestJobApproval(id) {
       if (statusOf(id) !== 'draft') return false;

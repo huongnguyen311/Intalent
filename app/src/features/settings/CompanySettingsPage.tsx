@@ -1,32 +1,46 @@
 import { useState } from 'react';
 import { AppLayout } from '../../components/AppLayout';
 import { toast } from '../../components/Toast';
-import { companyOf, COUNTRIES, isValidSlug, TIMEZONES, type CompanySettings } from '../../domain/company';
+import { isValidHex } from '../../domain/brandColor';
+import { companyOf, COUNTRIES, defaultCareers, isValidSlug, TIMEZONES, type ResolvedCompany } from '../../domain/company';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { slugTaken } from '../../store/platform';
 import { FIELD } from '../../components/ui';
+import { CareersBrandingSection, type CareersErrors } from './CareersBrandingSection';
 
 const LABEL = 'text-xs font-semibold text-ink-muted';
 const CARD = 'bg-white dark:bg-dark-surface rounded-2xl border border-line dark:border-dark-raised p-6';
 
-/** PRD 3.1 "Company settings" / BE-02: company profile, locale, timezone and careers page slug. */
+/** PRD 3.1 "Company settings" / BE-02: company profile, locale, timezone, careers page slug and careers branding. */
 export function CompanySettingsPage() {
   const t = useT();
   const stored = useStore((s) => s.company);
   const saved = companyOf({ company: stored });
-  const [form, setForm] = useState<CompanySettings>(saved);
-  const [errors, setErrors] = useState<{ name?: boolean; slug?: boolean; taken?: boolean }>({});
-  const set = <K extends keyof CompanySettings>(k: K) => (v: CompanySettings[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const [form, setForm] = useState<ResolvedCompany>(saved);
+  const [errors, setErrors] = useState<{ name?: boolean; slug?: boolean; taken?: boolean } & CareersErrors>({});
+  const set = <K extends keyof ResolvedCompany>(k: K) => (v: ResolvedCompany[K]) => setForm((f) => ({ ...f, [k]: v }));
   const careersUrl = `${window.location.origin}/c/${form.careersSlug}`;
 
   const save = () => {
-    const next = { name: !form.name.trim(), slug: !isValidSlug(form.careersSlug), taken: slugTaken(form.careersSlug, form.workspaceId) };
+    const next = {
+      name: !form.name.trim(), slug: !isValidSlug(form.careersSlug), taken: slugTaken(form.careersSlug, form.workspaceId),
+      displayName: !form.careers.displayName.trim(), color: !isValidHex(form.careers.brandColor),
+    };
     setErrors(next);
-    if (next.name || next.slug || next.taken) return;
+    if (Object.values(next).some(Boolean)) return;
+    const careers = {
+      ...form.careers,
+      displayName: form.careers.displayName.trim(),
+      headline: { vi: form.careers.headline.vi.trim(), en: form.careers.headline.en.trim() },
+      subtitle: { vi: form.careers.subtitle.vi.trim(), en: form.careers.subtitle.en.trim() },
+    };
     const patch = Object.fromEntries(
-      (Object.keys(form) as (keyof CompanySettings)[]).filter((k) => form[k] !== saved[k]).map((k) => [k, typeof form[k] === 'string' ? (form[k] as string).trim() : form[k]]),
-    ) as Partial<CompanySettings>;
+      (Object.keys(form) as (keyof ResolvedCompany)[])
+        .filter((k) => k !== 'careers' && form[k] !== saved[k])
+        .map((k) => [k, typeof form[k] === 'string' ? (form[k] as string).trim() : form[k]]),
+    ) as Partial<ResolvedCompany>;
+    if (JSON.stringify(careers) !== JSON.stringify(saved.careers)) patch.careers = careers;
     if (Object.keys(patch).length) useStore.getState().updateCompany(patch);
     toast(t('company.saved'));
   };
@@ -58,7 +72,7 @@ export function CompanySettingsPage() {
             </label>
             <label className="flex flex-col gap-1">
               <span className={LABEL}>{t('company.language')}</span>
-              <select className={FIELD} value={form.language} onChange={(e) => set('language')(e.target.value as CompanySettings['language'])}>
+              <select className={FIELD} value={form.language} onChange={(e) => set('language')(e.target.value as ResolvedCompany['language'])}>
                 <option value="en">English</option>
                 <option value="vi">Tiếng Việt</option>
               </select>
@@ -84,6 +98,13 @@ export function CompanySettingsPage() {
             {t('company.careersUrl')}{' '}
             <a className="text-primary font-semibold hover:underline break-all" href={`/c/${form.careersSlug}`} target="_blank" rel="noreferrer">{careersUrl}</a>
           </p>
+          <CareersBrandingSection
+            value={form.careers}
+            onChange={set('careers')}
+            logoText={form.logoText}
+            errors={errors}
+            onReset={() => { set('careers')(defaultCareers(saved.name)); setErrors((e) => ({ ...e, displayName: false, color: false })); toast(t('company.careers.resetDone')); }}
+          />
         </section>
 
         <section className={`${CARD} space-y-2`}>

@@ -38,8 +38,18 @@ describe('PipelinePage', () => {
     for (const j of jobIds) expect(open.has(j)).toBe(true);
     const a = st.applications.find((x) => x.id === ids[0])!;
     expect(within(screen.getByTestId(`card-${a.id}`)).getByText(st.jobs.find((j) => j.id === a.jobId)!.title)).toBeInTheDocument();
-    // Settings are per job: nothing to configure on All jobs.
-    expect(screen.queryByRole('button', { name: /Pipeline settings/ })).not.toBeInTheDocument();
+  });
+
+  it('on All jobs, Pipeline settings first asks which job, then opens that job with its settings', () => {
+    renderAt('/pipeline');
+    fireEvent.click(screen.getByRole('button', { name: /Pipeline settings/ }));
+    const picker = screen.getByRole('dialog', { name: 'Choose a job to configure' });
+    const job = useStore.getState().jobs.find((j) => j.id === 'job-1')!;
+    fireEvent.click(within(picker).getByRole('button', { name: new RegExp(job.title.replace(/[()]/g, '.')) }));
+    expect(screen.getByRole('combobox', { name: 'Job' })).toHaveValue('job-1');
+    // The settings drawer is open for that job.
+    expect(screen.getByRole('dialog', { name: new RegExp(job.title.replace(/[()]/g, '.')) })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Choose a job to configure' })).toBeNull();
   });
 
   it('the Job filter lists All jobs + open jobs and switches the board', () => {

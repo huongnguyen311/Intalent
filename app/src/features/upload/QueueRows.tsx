@@ -7,11 +7,31 @@ const REASON_KEY: Record<NonNullable<QueueRow['reason']>, TKey> = {
   size: 'upload.reject.size',
   batch: 'upload.reject.batch',
   parse: 'upload.reject.parse',
+  interrupted: 'upload.reject.interrupted',
 };
 
 function statusKey(r: QueueRow): TKey {
   if (r.status === 'done') return r.outcome === 'merged' ? 'upload.status.merged' : 'upload.status.created';
   return `upload.status.${r.status}`;
+}
+
+export type QueueFilter = 'all' | 'review' | 'failed' | 'added';
+export const QUEUE_FILTERS: QueueFilter[] = ['all', 'review', 'failed', 'added'];
+
+/** Rows behind one queue filter tab: possible duplicates, errors, or files that made it into the pool. */
+export function filterRows(rows: QueueRow[], f: QueueFilter): QueueRow[] {
+  if (f === 'review') return rows.filter((r) => r.status === 'review');
+  if (f === 'failed') return rows.filter((r) => r.status === 'failed');
+  if (f === 'added') return rows.filter((r) => r.status === 'done');
+  return rows;
+}
+
+/** "Possible duplicate of X (same email)": the match basis tells HR why the row waits for them. */
+function reviewLabel(t: ReturnType<typeof useT>, r: QueueRow): string {
+  const name = r.duplicateName ?? '';
+  if (r.duplicateBy === 'email') return t('upload.status.reviewEmail', { name });
+  if (r.duplicateBy === 'phone') return t('upload.status.reviewPhone', { name });
+  return t('upload.status.review', { name });
 }
 
 /** "3 added · 1 merged · 1 to review · 3 failed" over the whole queue (PRD AC-06), from the same counts as the stats legend. */
@@ -120,7 +140,7 @@ function CompactRows({ rows, maxFiles, onResolve, onRetry }: { rows: QueueRow[];
           r.status === 'failed' && r.reason
             ? t(REASON_KEY[r.reason], { max: maxFiles })
             : r.status === 'review'
-              ? t('upload.status.review', { name: r.duplicateName ?? '' })
+              ? reviewLabel(t, r)
               : t(statusKey(r));
         return (
           <li key={r.id} className="upload-row-in flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
@@ -138,7 +158,7 @@ function CompactRows({ rows, maxFiles, onResolve, onRetry }: { rows: QueueRow[];
                 ) : null}
               </div>
             </div>
-            <span className={`inline-flex items-center h-6 shrink-0 px-2 rounded-full text-2xs font-semibold max-w-[260px] truncate ${pill}`}>
+            <span title={label} className={`inline-flex items-center h-6 shrink-0 px-2 rounded-full text-2xs font-semibold max-w-[300px] truncate ${pill}`}>
               <span className="truncate">{label}</span>
             </span>
             {r.status === 'review' && onResolve && (
@@ -167,7 +187,7 @@ function CompactRows({ rows, maxFiles, onResolve, onRetry }: { rows: QueueRow[];
   );
 }
 const summaryText = (t: ReturnType<typeof useT>, c: Record<StatKey, number>) =>
-  t('upload.summary', { created: c.created, merged: c.merged, review: c.review, failed: c.failed });
+  t('upload.summary', { created: c.created, merged: c.merged, review: c.review, skipped: c.skipped, failed: c.failed });
 
 type StatKey = 'created' | 'merged' | 'review' | 'failed' | 'skipped' | 'pending';
 /** Segment colours match the row pills, so the bar reads as a map of the list below. */

@@ -4,7 +4,7 @@ import { AppLayout } from '../../components/AppLayout';
 import { Pagination, usePaginationLabels } from '../../components/Pagination';
 import { MenuItem, Popover } from '../../components/Popover';
 import { PriorityBadge } from '../../components/PriorityBadge';
-import { campaignJobIds, effectiveStatus, filledHires, targetHires } from '../../domain/campaigns';
+import { campaignJobIds, displayStatus, filledHires, targetHires } from '../../domain/campaigns';
 import { todayIso } from '../../domain/jobUrgency';
 import { userName } from '../../domain/users';
 import { CAMPAIGN_STATUSES, type Campaign, type CampaignStatus } from '../../domain/types';
@@ -38,7 +38,7 @@ export function CampaignsPage() {
     return campaigns.filter(
       (c) =>
         (!needle || c.name.toLowerCase().includes(needle) || c.code.toLowerCase().includes(needle)) &&
-        (!status || effectiveStatus(c, today) === status),
+        (!status || displayStatus(c, today) === status),
     );
   }, [campaigns, q, status, today]);
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -111,7 +111,7 @@ export function CampaignsPage() {
                       <td className={TD}>{c.owner ? userName(users, c.owner) : '—'}</td>
                       <td className={TD}><span className="block max-w-[200px] truncate" title={jobsLabel(c)}>{jobsLabel(c)}</span></td>
                       <td className={TD}>{fullDate(c.start)} – {fullDate(c.end)}</td>
-                      <td className={TD}><CampaignStatusBadge status={effectiveStatus(c, today)} /></td>
+                      <td className={TD}><CampaignStatusBadge status={displayStatus(c, today)} /></td>
                       <td className={TD}>
                         <div className="w-32">
                           <div className="text-sm font-bold text-slate-700 dark:text-gray-200">{t('campaigns.progress', { n: filled, goal: target })}</div>

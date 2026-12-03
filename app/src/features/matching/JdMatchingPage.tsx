@@ -24,6 +24,14 @@ import { useShowNew } from '../../hooks';
 
 const PAGE_SIZE = 8;
 const DEFAULT_MIN = 70;
+/** Thresholds tried, highest first, when the URL sets none: the page opens on the highest one that has results. */
+const AUTO_STEPS = [DEFAULT_MIN, 60, 50];
+const AUTO_FALLBACK = 50;
+
+/** Opening threshold: the default when someone reaches it, else the highest lower preset with results, else 50. */
+export function autoMinScore(scores: number[]): number {
+  return AUTO_STEPS.find((n) => scores.some((s) => s >= n)) ?? AUTO_FALLBACK;
+}
 /** How long the simulated AI run shows its "analyzing" state. */
 export const ANALYZE_MS = 900;
 const LOWER_STEPS = [60, 50, 40, 0];
@@ -57,15 +65,17 @@ function csv(rows: MatchRow[]): string {
 
 /** Latest open application per candidate on a job built from this JD (rejected/withdrawn don't count). */
 function pipelineOf(jdId: string | undefined, jobs: Job[], applications: Application[]): Map<string, MatchRow['pipeline']> {
-  const jobsOfJd = new Map(jobs.filter((j) => j.jdId === jdId).map((j) => [j.id, j.title]));
+  const jobsOfJd = new Map(jobs.filter((j) => j.jdId === jdId).map((j) => [j.id, j]));
   const out = new Map<string, NonNullable<MatchRow['pipeline']> & { at: string }>();
   for (const a of applications) {
-    const jobTitle = jobsOfJd.get(a.jobId);
-    if (!jobTitle || isClosedOut(a.stage)) continue;
+    const job = jobsOfJd.get(a.jobId);
+    if (!job || isClosedOut(a.stage)) continue;
     const prev = out.get(a.candidateId);
-    if (!prev || a.addedAt > prev.at) out.set(a.candidateId, { jobTitle, stage: a.stage, at: a.addedAt });
+    if (!prev || a.addedAt > prev.at) {
+      out.set(a.candidateId, { jobTitle: job.title, stage: a.stage, jobId: job.id, stageNames: job.stageNames, at: a.addedAt });
+    }
   }
-  return new Map([...out].map(([id, { jobTitle, stage }]) => [id, { jobTitle, stage }]));
+  return new Map([...out].map(([id, { at: _at, ...p }]) => [id, p]));
 }
 
 function asRows(
@@ -177,7 +187,7 @@ export function JdMatchingPage() {
   const skillsParam = params.get('skills');
   const skills = useMemo(() => (skillsParam === null ? base.stack : skillsParam.split(',').filter(Boolean)), [skillsParam, base]);
   const maxRate = Number(params.get('rate')) || undefined;
-  const min = Number(params.get('min') ?? DEFAULT_MIN);
+  const minParam = params.get('min');
   const page = Number(params.get('page') ?? 1);
   const withinParam = params.get('within'), openParam = params.get('open'), locParam = params.get('loc');
   const extra = useMemo<MatchFilters>(() => ({
@@ -215,6 +225,11 @@ export function JdMatchingPage() {
     () => fixture?.rows ?? (jd ? filterMatches(asRows(candidates, req, maxRate, inPipeline), extra, todayIso()) : []),
     [fixture, jd, candidates, req, maxRate, inPipeline, extra],
   );
+  // No threshold in the URL: open on one that shows results instead of an empty "no candidates" page.
+  // The mockup (fixture) keeps its fixed default.
+  const defaultMin = useMemo(() => (fixture || isFixtureMode() ? DEFAULT_MIN : autoMinScore(all.map((r) => r.score))), [fixture, all]);
+  const min = minParam === null ? defaultMin : Number(minParam);
+  const autoLowered = minParam === null && min < DEFAULT_MIN;
   const anonCount = useMemo(() => (fixture || !jd ? 0 : candidates.filter((c) => c.anonymizedAt).length), [fixture, jd, candidates]);
   const shown = useMemo(() => sortMatches(all.filter((r) => r.score >= min), sort), [all, min, sort]);
   const rows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -280,7 +295,7 @@ export function JdMatchingPage() {
   }, [candidates]);
 
   const skillsChanged = skillsParam !== null && skills.join(',').toLowerCase() !== base.stack.join(',').toLowerCase();
-  const anyActive = skillsChanged || min !== DEFAULT_MIN || !!maxRate || !!extra.location || !!extra.withinDays || !!extra.openOnly;
+  const anyActive = skillsChanged || min !== defaultMin || !!maxRate || !!extra.location || !!extra.withinDays || !!extra.openOnly;
 
   const exportCsv = () => {
     if (typeof URL.createObjectURL === 'function') {
@@ -350,7 +365,7 @@ export function JdMatchingPage() {
               </select>
             </label>
           )}
-          <label className={`${PILL} ${pillTone(min !== DEFAULT_MIN)}`}>
+          <label className={`${PILL} ${pillTone(min !== defaultMin)}`}>
             <span className="text-ink-muted">{t('matching.f.scoreShort')}</span>
             <select aria-label={t('matching.f.minScore')} className={`${PILL_SELECT} flex-1 min-w-0 w-full`} value={min} onChange={(e) => update({ min: e.target.value })}>
               {[...new Set([...MIN_STEPS, min])].sort((a, b) => a - b).map((n) => (
@@ -424,6 +439,7 @@ export function JdMatchingPage() {
                   ) : (
                     <div className="text-sm text-gray-600 dark:text-gray-400">
                       <p>{t('matching.found', { n: shown.length, min })}</p>
+                      {autoLowered && <p className="text-xs text-ink-muted">{t('matching.autoMin', { min, def: DEFAULT_MIN })}</p>}
                       {anonCount > 0 && <p className="text-xs text-ink-muted">{t('matching.hiddenAnon', { n: anonCount })}</p>}
                     </div>
                   )}

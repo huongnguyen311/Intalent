@@ -18,7 +18,7 @@ const MB = 1024 * 1024;
 
 /** Limits quoted by the mockup copy. */
 export const UPLOAD_LIMITS: UploadLimits = { extensions: ['pdf', 'docx', 'txt'], maxBytes: 5 * MB, maxFiles: 10 };
-export const ULTRA_LIMITS: UploadLimits = { extensions: ['pdf', 'docx'], maxBytes: 5 * MB, maxFiles: 1000 };
+export const ULTRA_LIMITS: UploadLimits = { extensions: ['pdf', 'docx', 'txt'], maxBytes: 5 * MB, maxFiles: 1000 };
 
 export type RejectReason = 'type' | 'size' | 'batch';
 
@@ -30,6 +30,62 @@ export interface FileLike {
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+}
+
+/** PDF/DOCX files smaller than this cannot hold a CV (a header alone is larger). */
+export const MIN_CV_BYTES = 100;
+/** A TXT CV needs at least this many non-whitespace characters. */
+export const MIN_TXT_CHARS = 20;
+
+const startsWith = (bytes: Uint8Array, sig: readonly number[]) =>
+  bytes.length >= sig.length && sig.every((b, i) => bytes[i] === b);
+const PDF_SIG = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+const ZIP_SIG = [0x50, 0x4b, 0x03, 0x04]; // "PK\x03\x04" (DOCX is a zip)
+
+/**
+ * Cheap content sanity check before the (simulated) parse: `head` is the first bytes of the file (the whole file
+ * for TXT). PDF must start with `%PDF-`, DOCX with a zip header, both at least `MIN_CV_BYTES`; TXT must decode as
+ * UTF-8 text with at least `MIN_TXT_CHARS` non-whitespace characters. Other types are left to `validateFiles`.
+ */
+export function isReadableCv(name: string, size: number, head: Uint8Array): boolean {
+  const ext = extensionOf(name);
+  if (ext === 'pdf') return size >= MIN_CV_BYTES && startsWith(head, PDF_SIG);
+  if (ext === 'docx') return size >= MIN_CV_BYTES && startsWith(head, ZIP_SIG);
+  if (ext === 'txt') {
+    if (size === 0 || head.includes(0)) return false;
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(head);
+      return text.replace(/\s+/g, '').length >= MIN_TXT_CHARS;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+const readBytes = (blob: Blob): Promise<ArrayBuffer> =>
+  typeof blob.arrayBuffer === 'function'
+    ? blob.arrayBuffer()
+    : new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(blob);
+      });
+
+/**
+ * Reads what `isReadableCv` needs from a real browser File (8 header bytes, or the whole TXT). Plain `{ name, size }`
+ * objects (demo rows, carried selections without contents) count as readable; a failed read counts as unreadable.
+ */
+export async function checkCvReadable(file: FileLike): Promise<boolean> {
+  const blob = file as FileLike & Partial<Blob>;
+  if (typeof blob.slice !== 'function') return true;
+  try {
+    const part = extensionOf(file.name) === 'txt' ? (blob as Blob) : (blob as Blob).slice(0, 8);
+    return isReadableCv(file.name, file.size, new Uint8Array(await readBytes(part)));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -54,7 +110,9 @@ export function validateFiles<T extends FileLike>(
 const fold = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
-const NOISE = new Set(['cv', 'resume', 'curriculum', 'vitae', 'final', 'new', 'updated', 'copy']);
+const NOISE = new Set([
+  'cv', 'resume', 'curriculum', 'vitae', 'final', 'new', 'updated', 'copy', 'corrupt', 'corrupted', 'broken', 'damaged', 'draft', 'of',
+]);
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
 
 /** "Nguyen_Van_A_CV.pdf" becomes "Nguyen Van A"; empty when nothing name-like is left. */

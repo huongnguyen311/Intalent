@@ -43,13 +43,13 @@ describe('CampaignsPage', () => {
     const heads = within(screen.getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent);
     expect(heads).toEqual(['Campaign', 'Owner', 'Jobs', 'Period', 'Status', 'Progress']);
     const c = state.campaigns.find((x) => x.id === 'camp-1')!;
-    const row = screen.getByRole('link', { name: 'Frontend Summer Push' }).closest('tr')!;
+    const row = screen.getByRole('link', { name: 'Frontend Q4 Ramp-up' }).closest('tr')!;
     expect(within(row).getByText(c.code)).toBeInTheDocument();
-    expect(within(row).getByText('Pham Gia Huy')).toBeInTheDocument();
+    expect(within(row).getByText('Tiên Nguyễn')).toBeInTheDocument();
     expect(within(row).getByText(`${filledHires(state, c)}/${targetHires(state, c)} hired`)).toBeInTheDocument();
     expect(within(row).getByText('Active')).toBeInTheDocument();
     expect(within(row).getByText('High')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Frontend Summer Push' })).toHaveAttribute('href', '/campaigns/camp-1');
+    expect(screen.getByRole('link', { name: 'Frontend Q4 Ramp-up' })).toHaveAttribute('href', '/campaigns/camp-1');
     expect(screen.getAllByRole('row')).toHaveLength(1 + state.campaigns.length);
   });
 
@@ -58,7 +58,7 @@ describe('CampaignsPage', () => {
     camp1Jobs(['job-2']);
     useStore.setState({ applications: st.applications.map((a) => (a.campaignId === 'camp-1' ? { ...a, jobId: 'job-2', stage: 'hired' as const } : a)) });
     renderAt('/campaigns');
-    const row = screen.getByRole('link', { name: 'Frontend Summer Push' }).closest('tr')!;
+    const row = screen.getByRole('link', { name: 'Frontend Q4 Ramp-up' }).closest('tr')!;
     expect(within(row).getByTestId('progress-bar')).toHaveStyle({ width: '100%' });
   });
 
@@ -69,7 +69,7 @@ describe('CampaignsPage', () => {
     const a = st.applications.filter((x) => x.campaignId === 'camp-1').slice(0, 2);
     useStore.setState({ applications: st.applications.filter((x) => x.campaignId !== 'camp-1' || a.includes(x)).map((x) => (a.includes(x) ? { ...x, jobId: 'job-2', stage: 'hired' as const } : x)) });
     renderAt('/campaigns');
-    const row = screen.getByRole('link', { name: 'Frontend Summer Push' }).closest('tr')!;
+    const row = screen.getByRole('link', { name: 'Frontend Q4 Ramp-up' }).closest('tr')!;
     expect(within(row).getByText('1/4 hired')).toBeInTheDocument();
   });
 
@@ -78,7 +78,7 @@ describe('CampaignsPage', () => {
     const c = useStore.getState().campaigns.find((x) => x.id === 'camp-2')!;
     fireEvent.change(screen.getByPlaceholderText('Search campaigns...'), { target: { value: c.code.toLowerCase() } });
     expect(screen.getAllByRole('row')).toHaveLength(2);
-    expect(screen.getByText('Mobile Talent Hunt')).toBeInTheDocument();
+    expect(screen.getByText('Corvo Mobile Squad')).toBeInTheDocument();
   });
 
   it('filters by effective status: a scheduled campaign past its start shows under Active', () => {
@@ -88,14 +88,27 @@ describe('CampaignsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Status:/ }));
     for (const s of ['Draft', 'Scheduled', 'Active', 'Paused', 'Completed', 'Cancelled']) expect(screen.getByRole('menuitem', { name: s })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Active' }));
-    expect(screen.getByText('Graduate Program 2027')).toBeInTheDocument();
-    expect(screen.queryByText('Winter Internship')).toBeNull();
+    expect(screen.getByText('Fresher Program 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Year-end Referral Drive')).toBeNull();
+  });
+
+  it('an active campaign past its end date shows and filters as Completed, without changing the stored status', () => {
+    renderAt('/campaigns');
+    const row = screen.getByRole('link', { name: 'Corvo Mobile Squad' }).closest('tr')!;
+    expect(within(row).getByText('Completed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Status:/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Active' }));
+    expect(screen.queryByText('Corvo Mobile Squad')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Status:/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Completed' }));
+    expect(screen.getByText('Corvo Mobile Squad')).toBeInTheDocument();
+    expect(useStore.getState().campaigns.find((c) => c.id === 'camp-2')!.status).toBe('active');
   });
 
   it('has no Type filter; the Jobs column lists the jobs picked on the job form', () => {
     renderAt('/campaigns');
     expect(screen.queryByRole('button', { name: /Type:/ })).toBeNull();
-    const row = screen.getByRole('link', { name: 'Graduate Program 2027' }).closest('tr')!;
+    const row = screen.getByRole('link', { name: 'Fresher Program 2027' }).closest('tr')!;
     expect(within(row).getByText(/Mobile Engineer \(Flutter\)/)).toBeInTheDocument();
   });
 
@@ -108,8 +121,8 @@ describe('CampaignsPage', () => {
   it('filters by search text and shows an empty message', () => {
     renderAt('/campaigns');
     fireEvent.change(screen.getByPlaceholderText('Search campaigns...'), { target: { value: 'mobile' } });
-    expect(screen.queryByText('Frontend Summer Push')).toBeNull();
-    expect(screen.getByText('Mobile Talent Hunt')).toBeInTheDocument();
+    expect(screen.queryByText('Frontend Q4 Ramp-up')).toBeNull();
+    expect(screen.getByText('Corvo Mobile Squad')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Search campaigns...'), { target: { value: 'zzz' } });
     expect(screen.getByText('No campaigns found')).toBeInTheDocument();
   });
@@ -162,7 +175,7 @@ describe('CampaignDetailPage', () => {
     renderAt('/campaigns/camp-1');
     const head = screen.getByTestId('campaign-header');
     expect(within(head).getByText(c.code)).toBeInTheDocument();
-    expect(within(head).getByText(/Pham Gia Huy/)).toBeInTheDocument();
+    expect(within(head).getByText(/Tiên Nguyễn/)).toBeInTheDocument();
   });
 
   it('Complete finishes the campaign and removes every action', () => {
@@ -194,6 +207,8 @@ describe('CampaignDetailPage', () => {
 
   it('a campaign past its end offers to mark it completed', () => {
     renderAt('/campaigns/camp-2');
+    // The header badge already reads Completed (derived from the end date); the banner records it.
+    expect(within(screen.getByTestId('campaign-header')).getByText('Completed')).toBeInTheDocument();
     const banner = screen.getByTestId('past-end');
     expect(banner).toHaveTextContent(/Ended on .*\. Mark completed\?/);
     fireEvent.click(within(banner).getByRole('button', { name: 'Complete' }));

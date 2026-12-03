@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
 import { interviewTime, localStamp } from '../../domain/hiring';
 import type { Application, Interview, Job } from '../../domain/types';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { roundLabel } from '../../domain/rounds';
+import { RoundResultBadge } from '../hiring/RoundResult';
 import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { Pill } from '../hiring/ui';
@@ -22,6 +24,7 @@ const MODE_ICON = { online: 'videocam', onsite: 'apartment', phone: 'call' } as 
  */
 export function MyInterviewsPage() {
   const t = useT();
+  const [lang] = useLang();
   const user = useMe();
   const applications = useStore((s) => s.applications);
   const candidates = useStore((s) => s.candidates);
@@ -113,16 +116,17 @@ export function MyInterviewsPage() {
                   onClick={() => job && show({ appId: app.id, job, ivId: iv.id })}
                   className="w-full text-left px-4 py-4 flex items-center gap-4 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
                 >
-                  <div className="w-48 shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-slate-800 dark:text-white">{interviewTime(iv.at)}</div>
+                  <div className="w-48 shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-slate-800 dark:text-white">{interviewTime(iv.at, lang)}</div>
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-sm text-slate-800 dark:text-white truncate">{name}</div>
-                    <div className="text-xs text-ink-muted truncate">{job?.title} · {iv.round}</div>
+                    <div className="text-xs text-ink-muted truncate">{job?.title} · {roundLabel(iv, job, lang)}</div>
                   </div>
                   <div className="hidden lg:flex items-center gap-1 text-xs text-ink-muted w-40 shrink-0 min-w-0">
                     <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{MODE_ICON[iv.mode]}</span>
                     <span className="truncate" title={iv.place || undefined}>{t(`interview.mode.${iv.mode}`)}{place}</span>
                   </div>
-                  <div className="w-32 shrink-0 text-right">
+                  <div className="w-32 shrink-0 text-right flex flex-col items-end gap-1">
+                    {iv.result && <RoundResultBadge result={iv.result} />}
                     {scored ? <Pill tone="green">{t('myInterviews.scored')}</Pill> : due ? <Pill tone="amber">{t('myInterviews.needsScore')}</Pill> : <Pill tone="violet">{t('interview.status.scheduled')}</Pill>}
                   </div>
                 </button>

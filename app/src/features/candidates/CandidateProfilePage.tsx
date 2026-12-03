@@ -5,13 +5,15 @@ import { BackButton } from '../../components/BackButton';
 import { normalizePhone } from '../../domain/normalize';
 import { toast } from '../../components/Toast';
 import { isFixtureMode } from '../../data/fixtureMockup';
-import { shortDate } from '../../domain/hiring';
+import { DateHint } from '../../components/DateHint';
+import { dayLabel } from './dayLabel';
 import { estimateYears } from '../../domain/scoring';
 import { EMPLOYMENT_TYPES, WORK_MODES, type Candidate, type CandidatePatch, type CvProject, type EducationEntry, type EmploymentType, type WorkExperience, type WorkMode } from '../../domain/types';
 import { contactErrors } from '../../domain/contact';
 import { userName } from '../../domain/users';
 import { useShowNew } from '../../hooks';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { actorLabel, sourceLabel } from '../../domain/sources';
 import { useStore } from '../../store/store';
 import { EmailComposer } from '../hiring/EmailComposer';
 import { candidateInScope, contactAccess, homeFor } from '../../domain/permissions';
@@ -19,6 +21,7 @@ import { NotFoundState } from '../../components/NotFoundState';
 import { WhatsAppIcon, ZaloIcon } from '../../components/BrandIcons';
 import { me, useCan, useMe } from '../../store/session';
 import { ActivityHistory } from './ActivityHistory';
+import { CandidateEmails } from './CandidateEmails';
 import { ChipsField, ChoiceChips, EducationEditor, ExperienceEditor, ProjectsEditor } from './ProfileEditors';
 import { ProfileHero } from './ProfileHero';
 import { ApplicationHistory } from './ApplicationHistory';
@@ -168,6 +171,7 @@ function TextField({ label, value, editing, onChange, onCommit, testId, type, li
         onBlur={() => { setFocused(false); onCommit?.(); }}
         onKeyDown={blurOnEnter}
       />
+      {editable && type === 'date' && <DateHint value={value} />}
       {link && (
         <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">open_in_new</span>{link.label}
@@ -302,6 +306,7 @@ function Toggle({ label, checked, editing, onChange }: { label: string; checked:
 
 export function CandidateProfilePage() {
   const t = useT();
+  const [lang] = useLang();
   const navigate = useNavigate();
   const { id = '' } = useParams();
   const [params] = useSearchParams();
@@ -406,7 +411,7 @@ export function CandidateProfilePage() {
     .filter((a) => a.candidateId === c.id)
     .reduce<{ by: string; at: string } | undefined>((best, a) => (!best || a.at > best.at ? { by: a.by, at: a.at } : best), undefined);
   const lastEdit = c.updatedBy && c.updatedAt ? { by: c.updatedBy, at: c.updatedAt } : lastLog;
-  const lastEditText = lastEdit ? `${userName(users, lastEdit.by) || lastEdit.by} · ${shortDate(lastEdit.at)}` : '—';
+  const lastEditText = lastEdit ? `${actorLabel(userName(users, lastEdit.by) || lastEdit.by, lang)} · ${dayLabel(lastEdit.at)}` : '—';
   const years = c.experience?.length ? estimateYears(c) : 0;
   const options = (kind: 'seniority' | 'english') => taxonomy.filter((x) => x.kind === kind && x.active).map((x) => x.label);
 
@@ -524,7 +529,7 @@ export function CandidateProfilePage() {
                   <TextField
                     label={t('profile.field.availability')}
                     type="date"
-                    value={editing ? form.available : form.available ? shortDate(form.available) : ''}
+                    value={editing ? form.available : form.available ? dayLabel(form.available) : ''}
                     editing={editing}
                     onChange={set('available')}
                     onCommit={() => commit()}
@@ -575,8 +580,8 @@ export function CandidateProfilePage() {
               {/* Kept by the system, not typed: shown as plain text with a lock so it does not read as editable. */}
               <Section icon="info" title={t('profile.section.record')} aside={<span className="flex items-center gap-1 text-xs text-ink-muted"><span aria-hidden="true" className="material-symbols-outlined text-[14px]">lock</span>{t('profile.record.auto')}</span>}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
-                  <TextField label={t('profile.field.source')} value={c.source} editing={false} />
-                  <TextField label={t('profile.field.createdAt')} value={shortDate(c.createdAt)} editing={false} />
+                  <TextField label={t('profile.field.source')} value={sourceLabel(c.source, lang)} editing={false} />
+                  <TextField label={t('profile.field.createdAt')} value={dayLabel(c.createdAt)} editing={false} />
                   <TextField label={t('profile.field.years')} value={years > 0 ? t('candidates.years', { n: years }) : ''} editing={false} />
                   <TextField label={t('profile.field.lastUpdatedBy')} value={lastEditText} editing={false} testId="candidate-detail-lastupdatedby-input" />
                   <div className="space-y-1 md:col-span-2">
@@ -588,6 +593,7 @@ export function CandidateProfilePage() {
 
               {showNew && full && (c.cvVersions?.length ?? 0) > 0 && <div className={CARD}><CvVersions candidate={c} /></div>}
               {showNew && full && <PrivacyPanel candidate={c} />}
+              {showNew && full && <div className={CARD}><CandidateEmails candidateId={c.id} /></div>}
               {showNew && full && <div className={CARD}><ActivityHistory candidateId={c.id} /></div>}
               <div className="h-4"></div>
             </div>
@@ -600,7 +606,7 @@ export function CandidateProfilePage() {
                 <span aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 flex items-center justify-center material-symbols-outlined text-[18px]">picture_as_pdf</span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ink dark:text-white truncate" title={cvFile}>{cvFile}</p>
-                  <p className="text-xs text-ink-muted truncate">{latestCv ? t('profile.doc.uploaded', { date: shortDate(latestCv.at) }) : t('profile.doc.original')}</p>
+                  <p className="text-xs text-ink-muted truncate">{latestCv ? t('profile.doc.uploaded', { date: dayLabel(latestCv.at) }) : t('profile.doc.original')}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">

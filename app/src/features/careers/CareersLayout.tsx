@@ -2,18 +2,18 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { normalizeRole } from '../../domain/permissions';
 import type { Lang } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
-import { BrandMark } from '../../components/BrandMark';
 import { signOut, useMe } from '../../store/session';
-import { useStore } from '../../store/store';
-import { companyOf, DEFAULT_COMPANY } from '../../domain/company';
+import { useEffect } from 'react';
+import { brandScope, CareersLogo, useCareersBrand } from './branding';
 import './careers.css';
 
 const LANGS: Lang[] = ['vi', 'en'];
 const NAV = 'text-sm font-medium text-white/70 hover:text-white transition-colors';
 
 /**
- * Public shell for the careers site: dark InTalent header with a language toggle, page content, dark footer.
- * The careers home runs full width (its sections set their own width); every other page sits in a centered column.
+ * Public shell for the careers site: dark header with the company's careers brand and a language toggle, page
+ * content, dark footer. The careers home runs full width (its sections set their own width); every other page sits
+ * in a centered column. Company settings > Careers page brands it (name, logo, colour scoped to this root).
  */
 export function CareersLayout() {
   const t = useT('careers');
@@ -23,22 +23,24 @@ export function CareersLayout() {
   const isHome = pathname.replace(/\/$/, '') === '/careers';
   const isMe = pathname.startsWith('/me');
   const isCandidate = normalizeRole(useMe().role) === 'Candidate';
-  // Company settings (PRD 3.1) brand the careers site; the original demo keeps the InTalent look.
-  const stored = useStore((s) => s.company);
-  const company = companyOf({ company: stored });
-  const custom = company.name !== DEFAULT_COMPANY.name || company.logoText !== DEFAULT_COMPANY.logoText;
+  // Company settings (PRD 3.1) brand the careers site; ?fixture=mockup keeps the original InTalent look.
+  const { fixture, careers, logoText } = useCareersBrand();
+  const brand = fixture ? t('careers.brand') : t('careers.brandOf', { company: careers.displayName });
+  const scope = fixture ? {} : brandScope(careers.brandColor);
+  useEffect(() => {
+    if (fixture) return undefined;
+    const before = document.title;
+    document.title = brand;
+    return () => { document.title = before; };
+  }, [brand, fixture]);
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50 text-ink">
+    <div data-testid="careers-root" {...scope} className="min-h-screen flex flex-col bg-stone-50 text-ink">
       <header className="bg-[#0c0a09]/[0.96] backdrop-blur-xl backdrop-saturate-150 border-b border-white/[0.08] sticky top-0 z-30 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <Link to="/careers" className="flex items-center gap-2.5 min-w-0">
-            {custom ? (
-              <span aria-hidden="true" className="size-8 rounded-lg careers-gradient text-white text-xs font-bold flex items-center justify-center">{company.logoText}</span>
-            ) : (
-              <BrandMark className="h-8" />
-            )}
+            <CareersLogo careers={careers} logoText={logoText} fixture={fixture} />
             {/* Phones show the mark alone rather than a cut-off "I…". */}
-            <span className="hidden sm:inline text-lg font-bold tracking-tight truncate">{custom ? t('careers.brandOf', { company: company.name }) : t('careers.brand')}</span>
+            <span className="hidden sm:inline text-lg font-bold tracking-tight truncate">{brand}</span>
           </Link>
           <nav className="flex items-center gap-4 sm:gap-6 shrink-0">
             <Link to="/careers#jobs" className={`hidden md:inline ${NAV}`}>{t('careers.nav.jobs')}</Link>
@@ -76,9 +78,9 @@ export function CareersLayout() {
       <footer className="bg-[#0c0a09] text-white/60 border-t border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-3">
-            <BrandMark className="h-7" />
+            <CareersLogo careers={careers} logoText={logoText} fixture={fixture} size="h-7" />
             <div>
-              <p className="text-sm font-semibold text-white">{t('careers.brand')}</p>
+              <p className="text-sm font-semibold text-white">{brand}</p>
               <p className="text-xs">{t('careers.footer.tagline')}</p>
             </div>
           </div>

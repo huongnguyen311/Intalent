@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Avatar, toneFor } from '../../components/Avatar';
 import { can, jobsInScope } from '../../domain/permissions';
-import { shortDate } from '../../domain/hiring';
-import { stageLabel } from '../../domain/stages';
+import { dayLabel } from './dayLabel';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { Candidate } from '../../domain/types';
 import { userName } from '../../domain/users';
 import { useLang, useT } from '../../i18n/i18n';
@@ -56,7 +56,7 @@ export function ProfileHero({ c, years, showPipeline, onAddToPipeline }: {
           <span aria-hidden="true" className="material-symbols-outlined text-[18px] shrink-0">block</span>
           <span>
             <b>{t('profile.dnh.banner')}</b> {c.doNotHire.reason}
-            <span className="block text-xs opacity-80">{userName(users, c.doNotHire.by) || c.doNotHire.by} · {shortDate(c.doNotHire.at)}</span>
+            <span className="block text-xs opacity-80">{userName(users, c.doNotHire.by) || c.doNotHire.by} · {dayLabel(c.doNotHire.at)}</span>
           </span>
         </div>
       )}
@@ -77,8 +77,9 @@ export function ProfileHero({ c, years, showPipeline, onAddToPipeline }: {
           ) : (
             <ul className="flex flex-wrap gap-2">
               {active.map((a) => {
-                const title = allJobs.find((j) => j.id === a.jobId)?.title ?? a.jobId;
-                const body = <><span className="font-semibold">{title}</span><span className="text-ink-muted">·</span><span>{stageLabel(a.stage, lang)}</span></>;
+                const job = allJobs.find((j) => j.id === a.jobId);
+                const title = job?.title ?? a.jobId;
+                const body = <><span className="font-semibold">{title}</span><span className="text-ink-muted">·</span><span>{jobStageLabel(job, a.stage, lang)}</span></>;
                 return (
                   <li key={a.id}>
                     {linkable.has(a.jobId) ? (

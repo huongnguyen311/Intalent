@@ -114,6 +114,10 @@ export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions
           tags: union(existing.tags, input.tags),
           groups: union(existing.groups, input.groups),
           ...(input.parse ? { parse: input.parse } : {}),
+          // A merged CV file is a new CV version: "CV updated" (lastCvAt) moves, the pool join date (createdAt) does not.
+          ...(input.cv?.trim()
+            ? { cvVersions: [...(existing.cvVersions ?? []), { id: env.id('cv'), fileName: input.cv.trim(), at, by: ctx.by }] }
+            : {}),
         };
         const activity: Activity = {
           type: 'candidate_merged',

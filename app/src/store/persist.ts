@@ -1,6 +1,8 @@
 import { createJSONStorage, type PersistOptions } from 'zustand/middleware';
 import { buildSeed } from '../data/seed';
-import type { DemoState } from '../domain/types';
+import type { DemoState, Prompt } from '../domain/types';
+import { applyBackfills } from './backfills';
+import { initialDefaultPipeline } from '../domain/defaultPipeline';
 
 export const PERSIST_KEY = 'intalent-demo';
 export const PERSIST_VERSION = 26;
@@ -22,6 +24,8 @@ export function pickData(s: DemoState): DemoState {
     emails: s.emails,
     ui: s.ui,
     ...(s.company ? { company: s.company } : {}),
+    ...(s.backfills ? { backfills: s.backfills } : {}),
+    ...(s.defaultPipeline ? { defaultPipeline: s.defaultPipeline } : {}),
   };
 }
 
@@ -49,6 +53,16 @@ export function isValidState(s: unknown): s is DemoState {
 }
 
 /**
+ * Built-in email templates saved before subjects carried {{job}} (the job used to be appended on send): they get the
+ * seed's English subject, and a Vietnamese subject still at its old default gets the new one; edited subjects stay.
+ */
+function withSubject(p: Prompt, seed: Prompt | undefined): Prompt {
+  if (!p.id.startsWith('email-') || !seed || p.subject !== undefined) return p;
+  const oldVi = seed.subjectVi?.replace(/ – \{\{job\}\}$/, '');
+  return { ...p, subject: seed.subject, ...(p.subjectVi === oldVi ? { subjectVi: seed.subjectVi } : {}) };
+}
+
+/**
  * `name` is the active workspace's storage key; `fallback` builds its starting data when nothing valid is saved
  * (the demo seed for the original workspace, an empty workspace otherwise).
  */
@@ -64,13 +78,22 @@ export function persistOptions<T extends DemoState>(
       const seed = buildSeed(undefined, Date.now());
       // Saves from before the hiring features get the email log and the new email templates added, keeping everything else.
       const missingTemplates = seed.prompts.filter((p) => /^(email|content)-/.test(p.id) && !persisted.prompts.some((x) => x.id === p.id));
-      return {
-        ...current,
+      // Email templates saved before the Vietnamese versions existed get the seed's Vietnamese subject/body; edits stay.
+      const prompts = persisted.prompts.map((p) => {
+        const vi = p.id.startsWith('email-') && p.textVi === undefined ? seed.prompts.find((x) => x.id === p.id) : undefined;
+        const withVi = vi ? { ...p, subjectVi: vi.subjectVi, textVi: vi.textVi } : p;
+        return withSubject(withVi, seed.prompts.find((x) => x.id === p.id));
+      });
+      const merged: DemoState = {
         ...persisted,
         emails: persisted.emails ?? [],
-        prompts: [...persisted.prompts, ...missingTemplates],
+        prompts: [...prompts, ...missingTemplates],
         ui: { ...seed.ui, ...persisted.ui },
+        // Saves from before the workspace default pipeline get the initial one (the InApps process).
+        defaultPipeline: persisted.defaultPipeline ?? initialDefaultPipeline(),
       };
+      // New demo data (e.g. the InApps rounds on job-8/9) reaches saves made before it, once, in the demo workspace only.
+      return { ...current, ...(name === PERSIST_KEY ? applyBackfills(merged, Date.now(), seed) : merged) };
     },
     name,
     version: PERSIST_VERSION,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import { fold } from '../../domain/techVocab';
 import { useLang, useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
@@ -14,6 +14,7 @@ export function PoolSearch({ jobId, selected, onChange }: Props) {
   const [lang] = useLang();
   const candidates = useStore((s) => s.candidates);
   const applications = useStore((s) => s.applications);
+  const job = useStore((s) => s.jobs.find((j) => j.id === jobId));
   const [q, setQ] = useState('');
 
   const needle = fold(q.trim());
@@ -43,7 +44,7 @@ export function PoolSearch({ jobId, selected, onChange }: Props) {
                 </span>
                 {existing && (
                   <span className="text-xs text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                    {t('atp.inJob', { stage: stageLabel(existing.stage, lang) })}
+                    {t('atp.inJob', { stage: jobStageLabel(job, existing.stage, lang) })}
                   </span>
                 )}
               </label>

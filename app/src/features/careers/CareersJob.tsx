@@ -54,7 +54,6 @@ export function CareersJobView({ job, jd, preview }: { job: Job; jd?: Jd; previe
       )}
       {/* Title band: dark, matching the careers hero. */}
       <header className="relative overflow-hidden rounded-3xl careers-dark text-white p-6 sm:p-10">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 careers-grid" />
         {!preview && <div className="relative float-right ml-4 mb-2"><ShareButton job={job} /></div>}
         <p className="relative text-xs font-bold uppercase tracking-[0.14em] text-brand-light">{job.department}</p>
         <h1 className="relative mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-balance max-w-3xl">{job.title}</h1>

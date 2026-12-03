@@ -197,7 +197,7 @@ describe('JobDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Candidates' }));
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/candidates/${first.candidateId}`);
     fireEvent.click(screen.getByRole('tab', { name: 'Campaigns' }));
-    expect(screen.getByRole('link', { name: 'Frontend Summer Push' })).toHaveAttribute('href', '/campaigns/camp-1');
+    expect(screen.getByRole('link', { name: 'Frontend Q4 Ramp-up' })).toHaveAttribute('href', '/campaigns/camp-1');
   });
 
   it('candidates tab links to JD Matching for the job JD', () => {
@@ -214,6 +214,31 @@ describe('JobDetailPage', () => {
     expect(within(column).getByTestId('column-count')).toHaveTextContent(String(inJob.filter((a) => a.stage === 'new').length));
     // The default 7-column board fits on screen, so every column (Hired/Rejected included) is open.
     expect(screen.getAllByTestId(/^card-/)).toHaveLength(inJob.length);
+  });
+
+  it('a job pending approval opens on the read-only Details tab, with Approve & publish / Send back in view', () => {
+    const job = useStore.getState().jobs.find((j) => j.id === 'job-5')!;
+    expect(job.status).toBe('pending_approval');
+    renderAt('/jobs/job-5');
+    expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+    const details = screen.getByTestId('job-details');
+    expect(within(details).getByRole('region', { name: 'Job post' })).toBeInTheDocument();
+    expect(within(details).getByRole('region', { name: 'Compensation' })).toBeInTheDocument();
+    expect(within(details).getByRole('region', { name: 'Hiring team' })).toBeInTheDocument();
+    expect(within(details).getByText('Openings')).toBeInTheDocument();
+    expect(within(details).getByText('Target hiring date')).toBeInTheDocument();
+    // Read-only: no form controls, and the approval actions stay on screen.
+    expect(within(details).queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('button', { name: /Approve & publish/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send back/ })).toBeInTheDocument();
+  });
+
+  it('other jobs still open on the pipeline, and Details is one click away', () => {
+    renderAt('/jobs/job-1');
+    expect(screen.getByRole('tab', { name: 'Pipeline' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('job-details')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(within(screen.getByTestId('job-details')).getByRole('region', { name: 'Job details' })).toBeInTheDocument();
   });
 
   it('closing a job from the header updates its status', () => {
@@ -424,6 +449,20 @@ describe('Job editor polish', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: "Rewrite: Why you'll love working here" }));
     fireEvent.click(within(drawer).getAllByRole('button', { name: /Undo/ })[0]);
     expect(within(drawer).getByLabelText("Why you'll love working here")).toHaveValue('Great team. Free lunch');
+  });
+
+  it('marks the required fields with * before Save, and spells out the target date', () => {
+    renderAt('/jobs/new?fromJd=jd-2026-002');
+    for (const label of ['Job description', 'Title', 'Target hiring date']) {
+      const field = screen.getByLabelText(label);
+      expect(field).toHaveAttribute('aria-required', 'true');
+      expect(field.closest('div.flex-col')!.querySelector('[data-testid="required-mark"]')).toHaveTextContent('*');
+    }
+    expect(screen.getByLabelText('Department').closest('div.flex-col')!.querySelector('[data-testid="required-mark"]')).toBeNull();
+    // Recruiter(s) is required on create.
+    expect(screen.getByRole('group', { name: 'Recruiter(s)' }).querySelector('[data-testid="required-mark"]')).not.toBeNull();
+    fireEvent.change(screen.getByLabelText('Target hiring date'), { target: { value: '2026-12-04' } });
+    expect(screen.getByLabelText('Target hiring date').parentElement!.querySelector('[data-testid="date-hint"]')).toHaveTextContent('Fri, Dec 4, 2026');
   });
 
 });

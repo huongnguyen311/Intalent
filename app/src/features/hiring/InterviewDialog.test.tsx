@@ -28,6 +28,34 @@ describe('InterviewDialog panel', () => {
   });
 });
 
+describe('InterviewDialog panel search and date hint', () => {
+  it('filters a long staff list by name and keeps the people already picked visible', () => {
+    const s = useStore.getState();
+    const app = s.applications.find((a) => a.jobId === 'job-1')!;
+    const job = s.jobs.find((j) => j.id === 'job-1')!;
+    const staff = s.users.filter((u) => u.status === 'Active' && u.role !== 'Candidate');
+    expect(staff.length).toBeGreaterThan(6);
+    render(<InterviewDialog open app={app} candidateName="A" hasEmail={false} onClose={() => {}} />);
+    const hm = s.users.find((u) => u.id === job.hiringManager)!;
+    const other = staff.find((u) => u.id !== hm.id && !(job.interviewers ?? []).includes(u.id))!;
+    const panelBoxes = () => screen.getAllByRole('checkbox').filter((c) => c.closest('fieldset')).map((c) => c.closest('label')!.textContent);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), { target: { value: other.name.toUpperCase() } });
+    expect(panelBoxes()).toContain(hm.name);
+    expect(panelBoxes()).toContain(other.name);
+    expect(panelBoxes().length).toBeLessThan(staff.length);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), { target: { value: 'zzzz-nobody' } });
+    expect(panelBoxes()).toContain(hm.name);
+    expect(screen.getByText('No one matches')).toBeInTheDocument();
+  });
+
+  it('spells out the picked day under the date input', () => {
+    const app = useStore.getState().applications.find((a) => a.jobId === 'job-1')!;
+    render(<InterviewDialog open app={app} candidateName="A" hasEmail={false} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-04' } });
+    expect(screen.getByTestId('date-hint')).toHaveTextContent('Fri, Dec 4, 2026');
+  });
+});
+
 describe('InterviewDialog stage move', () => {
   const pick = (stage: string) => useStore.getState().applications.find((a) => a.stage === stage && !a.handoff)!;
 

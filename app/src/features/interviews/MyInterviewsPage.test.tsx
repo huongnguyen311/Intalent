@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../routes';
-import { useMe } from '../../store/session';
+import { signInAs, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { renderHook } from '@testing-library/react';
 
@@ -25,6 +25,10 @@ function myInterview() {
 }
 
 describe('My interviews calendar', () => {
+  // The HR Lead sits on interview panels in the demo; the Super Admin does not.
+  beforeEach(() => signInAs('u-hoa'));
+  afterEach(() => signInAs(undefined));
+
   it('opens on the week calendar, with Month and List as the other options', () => {
     at('/my-interviews');
     expect(screen.getByRole('button', { name: /Week/ })).toHaveAttribute('aria-pressed', 'true');

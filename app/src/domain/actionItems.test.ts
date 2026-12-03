@@ -59,4 +59,45 @@ describe('actionItems', () => {
     const apps = [app('a-soon', { stage: 'interview', interviews: [iv({ at: '2026-11-25T09:00' })] })];
     expect(actionItems(apps, jobs, user('u-rec', 'Recruiter'), NOW)).toEqual([]);
   });
+
+  describe('schedule', () => {
+    const rec = user('u-rec', 'Recruiter');
+    it('flags an interview-stage card with no round, after scorecards and before overdue', () => {
+      const apps = [
+        app('a-late', { stage: 'screening', addedAt: daysAgo(20), stageEnteredAt: daysAgo(9) }),
+        app('a-none', { stage: 'interview', addedAt: daysAgo(20), stageEnteredAt: daysAgo(1) }),
+        app('a-score', { stage: 'interview', addedAt: daysAgo(20), stageEnteredAt: daysAgo(1), interviews: [iv({})] }),
+      ];
+      expect(actionItems(apps, jobs, rec, NOW).map((i) => [i.kind, i.appId])).toEqual([
+        ['scorecard', 'a-score'], ['schedule', 'a-none'], ['overdue', 'a-late'],
+      ]);
+    });
+
+    it('counts custom columns and assessment as interview stages, not screening or offer', () => {
+      const apps = [
+        app('a-assess', { stage: 'assessment', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1) }),
+        app('a-custom', { stage: 'custom_1', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1) }),
+        app('a-screen', { stage: 'screening', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1) }),
+      ];
+      expect(actionItems(apps, jobs, rec, NOW).map((i) => i.appId).sort()).toEqual(['a-assess', 'a-custom']);
+    });
+
+    it('does not flag a card with an upcoming round, but does when the only round was cancelled or predates the stage', () => {
+      const apps = [
+        app('a-soon', { stage: 'interview', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1), interviews: [iv({ at: '2026-11-25T09:00' })] }),
+        app('a-cancel', { stage: 'interview', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1), interviews: [iv({ at: '2026-11-25T09:00', status: 'cancelled' })] }),
+        app('a-old', {
+          stage: 'final_interview', addedAt: daysAgo(20), stageEnteredAt: daysAgo(1),
+          interviews: [iv({ at: '2026-11-05T09:00', stage: 'interview', status: 'done', scorecards: [{ by: 'u-int' } as never] })],
+        }),
+      ];
+      expect(actionItems(apps, jobs, rec, NOW).map((i) => [i.kind, i.appId])).toEqual([['schedule', 'a-cancel'], ['schedule', 'a-old']]);
+    });
+
+    it('skips users who cannot schedule interviews', () => {
+      const apps = [app('a-none', { stage: 'interview', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1) })];
+      expect(actionItems(apps, jobs, user('u-int', 'Interviewer'), NOW)).toEqual([]);
+      expect(actionItems(apps, jobs, user('u-hm', 'Hiring Manager'), NOW).map((i) => i.kind)).not.toContain('schedule');
+    });
+  });
 });

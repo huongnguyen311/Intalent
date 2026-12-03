@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { canEditJd } from '../../domain/permissions';
 import { useMe } from '../../store/session';
 import { AppLayout } from '../../components/AppLayout';
+import { DateHint } from '../../components/DateHint';
 import { Field, TagField } from '../../components/TagField';
 import { NotFoundState } from '../../components/NotFoundState';
 import { toast } from '../../components/Toast';
@@ -489,6 +490,7 @@ function Editor({ jd }: { jd?: Jd }) {
               </Field>
               <Field id="jd-available" label={t('jds.page.available')}>
                 <input id="jd-available" type="date" className={INPUT} value={form.availableFrom} onChange={(e) => set('availableFrom', e.target.value)} />
+                <DateHint value={form.availableFrom} />
               </Field>
             </div>
           </Section>

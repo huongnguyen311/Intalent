@@ -1,10 +1,10 @@
 import { pageItems } from '../../components/Pagination';
 import type { ReactNode } from 'react';
 import { Popover } from '../../components/Popover';
-import { shortDate } from '../../domain/hiring';
+import { dayLabel } from '../candidates/dayLabel';
 import { seniorityRank } from '../../domain/filters';
 import { englishRank, WEIGHTS } from '../../domain/scoring';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { MatchRow } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 
@@ -221,7 +221,8 @@ interface CardProps {
 export function MatchCard({ row, onOpen, onAdd, selected, onSelect, need, today = new Date().toISOString().slice(0, 10) }: CardProps) {
   const t = useT();
   const [lang] = useLang();
-  const stage = row.pipeline ? stageLabel(row.pipeline.stage, lang) : '';
+  // The job's own column name when it renamed it (pipeline carries the job's stageNames).
+  const stage = row.pipeline ? jobStageLabel(row.pipeline, row.pipeline.stage, lang) : '';
   // Flagged do-not-hire or already in this JD's pipeline: nothing to add.
   const blocked = !!row.doNotHire || !!row.pipeline;
   const modes = row.workModes?.map((m) => t(`profile.workMode.${m}`)).join(' / ');
@@ -273,7 +274,7 @@ export function MatchCard({ row, onOpen, onAdd, selected, onSelect, need, today 
                 )}
                 {row.openToWork === false && <span className={`${BADGE} bg-gray-100 text-ink-muted dark:bg-white/10`}>{t('matching.notOpen')}</span>}
                 {staleDays > STALE_DAYS && row.updatedAt && (
-                  <span title={t('matching.updated', { date: shortDate(row.updatedAt) })} className={`${BADGE} bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300`}>
+                  <span title={t('matching.updated', { date: dayLabel(row.updatedAt) })} className={`${BADGE} bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300`}>
                     {t('matching.stale', { n: Math.floor(staleDays / 30) })}
                   </span>
                 )}
@@ -304,7 +305,7 @@ export function MatchCard({ row, onOpen, onAdd, selected, onSelect, need, today 
           />
           <Stat
             label={t('matching.stat.start')}
-            value={startIn === undefined ? t('matching.notStated') : startIn <= 0 ? t('matching.startNow') : shortDate(row.availableFrom!)}
+            value={startIn === undefined ? t('matching.notStated') : startIn <= 0 ? t('matching.startNow') : dayLabel(row.availableFrom!)}
             sub={late ? t('matching.inDays', { n: startIn! }) : undefined}
             muted={startIn === undefined}
             warn={late}

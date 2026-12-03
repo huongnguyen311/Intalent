@@ -26,7 +26,7 @@ export function PipelinePage() {
     <AppLayout title={t('nav.pipeline')} subtitle={t('pipeline.subtitle')}>
       <div className="p-8 min-h-full">
         {job || showAll ? (
-          <PipelineWorkspace key={job?.id ?? 'all'} job={job} switchable={switchable} onSwitch={(id) => navigate(id ? `/pipeline/${id}` : '/pipeline')} />
+          <PipelineWorkspace key={job?.id ?? 'all'} job={job} switchable={switchable} onSwitch={(id, opts) => navigate(id ? `/pipeline/${id}${opts?.configure ? '?config=1' : ''}` : '/pipeline')} />
         ) : (
           <div className="p-12 flex flex-col items-center text-center gap-3">
             <p className="text-ink-muted">{t(jobId ? 'pipeline.notFound' : 'pipeline.noOpenJobs')}</p>

@@ -17,3 +17,4 @@ reference/private/
 app/node_modules/
 app/dist/
 app/fidelity-out/
+app/tsconfig.tsbuildinfo

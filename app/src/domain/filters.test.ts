@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeApplicationsByCandidate, bestAiScores, filterCandidates, levelledTitle, poolStateFromParams, poolStateToParams, type PoolState } from './filters';
+import { activeApplicationsByCandidate, addedPresetRange, addedRangeBounds, bestAiScores, filterCandidates, isDay, levelledTitle, matchingAddedPreset, poolStateFromParams, poolStateToParams, type PoolState } from './filters';
 import type { Application, Candidate } from './types';
 
 const make = (o: Partial<Candidate> & { id: string; name: string }): Candidate => ({
@@ -133,5 +133,70 @@ describe('levelledTitle', () => {
     expect(levelledTitle('Middle', 'Mid Backend Developer')).toBe('Mid Backend Developer');
     expect(levelledTitle('Lead', 'Leader of QA')).toBe('Lead Leader of QA');
     expect(levelledTitle('', 'QA Engineer')).toBe('QA Engineer');
+  });
+});
+
+describe('added-to-pool date range', () => {
+  // Local-time instants, so the tests hold in any timezone.
+  const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
+  const N1 = make({ id: 'n1', name: 'Nov First', createdAt: at(2026, 11, 1, 0, 0) });
+  const N30 = make({ id: 'n30', name: 'Nov Last', createdAt: at(2026, 11, 30, 23, 59) });
+  const O31 = make({ id: 'o31', name: 'Oct Last', createdAt: at(2026, 10, 31, 23, 59) });
+  const D1 = make({ id: 'd1', name: 'Dec First', createdAt: at(2026, 12, 1, 0, 0) });
+  const N15 = make({ id: 'n15', name: 'Nov Mid', createdAt: at(2026, 11, 15, 12) });
+  const POOL = [O31, N1, N15, N30, D1];
+
+  it('includes both end days and nothing outside them (01/11-30/11)', () => {
+    const got = filterCandidates(POOL, { addedFrom: '2026-11-01', addedTo: '2026-11-30' }, 'oldest');
+    expect(ids(got)).toEqual(['n1', 'n15', 'n30']);
+    expect(got).toHaveLength(POOL.filter((c) => c.createdAt >= at(2026, 11, 1) && c.createdAt < at(2026, 12, 1)).length);
+  });
+
+  it('supports open ends and swapped ends', () => {
+    expect(ids(filterCandidates(POOL, { addedFrom: '2026-11-30' }, 'oldest'))).toEqual(['n30', 'd1']);
+    expect(ids(filterCandidates(POOL, { addedTo: '2026-11-01' }, 'oldest'))).toEqual(['o31', 'n1']);
+    expect(ids(filterCandidates(POOL, { addedFrom: '2026-11-30', addedTo: '2026-11-15' }, 'oldest'))).toEqual(['n15', 'n30']);
+  });
+
+  it('sorts by date added, newest or oldest first', () => {
+    expect(ids(filterCandidates(POOL, {}, 'newest'))).toEqual(['d1', 'n30', 'n15', 'n1', 'o31']);
+    expect(ids(filterCandidates(POOL, {}, 'oldest'))).toEqual(['o31', 'n1', 'n15', 'n30', 'd1']);
+  });
+
+  it('computes presets from a fixed now (week from Monday, month to date, all of last month)', () => {
+    const now = new Date(2026, 11, 3, 15, 0); // Thursday 3 Dec 2026
+    expect(addedPresetRange('week', now)).toEqual({ from: '2026-11-30', to: '2026-12-03' });
+    expect(addedPresetRange('month', now)).toEqual({ from: '2026-12-01', to: '2026-12-03' });
+    expect(addedPresetRange('lastMonth', now)).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    // A Sunday still belongs to the week that started on Monday; January's last month is December.
+    expect(addedPresetRange('week', new Date(2026, 11, 6, 9))).toEqual({ from: '2026-11-30', to: '2026-12-06' });
+    expect(addedPresetRange('lastMonth', new Date(2027, 0, 10))).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(matchingAddedPreset('2026-11-01', '2026-11-30', now)).toBe('lastMonth');
+    expect(matchingAddedPreset('2026-11-02', '2026-11-30', now)).toBeUndefined();
+  });
+
+  it('bounds are local days, inclusive', () => {
+    const { from, until } = addedRangeBounds('2026-11-01', '2026-11-30');
+    expect(from).toBe(new Date(2026, 10, 1).getTime());
+    expect(until).toBe(new Date(2026, 11, 1).getTime() - 1);
+    expect(addedRangeBounds(undefined, undefined)).toEqual({ from: -Infinity, until: Infinity });
+  });
+
+  it('round-trips from/to and the oldest sort through the URL, dropping invalid days', () => {
+    const state: PoolState = { q: { addedFrom: '2026-11-01', addedTo: '2026-11-30' }, sort: 'oldest', page: 2 };
+    const p = poolStateToParams(state);
+    expect(p.get('from')).toBe('2026-11-01');
+    expect(p.get('to')).toBe('2026-11-30');
+    expect(poolStateFromParams(p)).toEqual(state);
+    expect(poolStateFromParams(new URLSearchParams('from=2026-02-30&to=nov'))).toEqual({ q: {}, sort: 'newest', page: 1 });
+    expect(isDay('2026-02-28')).toBe(true);
+    expect(isDay('2026-2-28')).toBe(false);
+  });
+
+  it('puts a reversed range in order, in the parsed state and in the URL it writes', () => {
+    const parsed = poolStateFromParams(new URLSearchParams('from=2026-11-30&to=2026-11-01'));
+    expect(parsed.q).toEqual({ addedFrom: '2026-11-01', addedTo: '2026-11-30' });
+    const p = poolStateToParams({ q: { addedFrom: '2026-11-30', addedTo: '2026-11-01' }, sort: 'newest', page: 1 });
+    expect([p.get('from'), p.get('to')]).toEqual(['2026-11-01', '2026-11-30']);
   });
 });

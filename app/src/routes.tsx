@@ -1,44 +1,25 @@
-import { CompanySettingsPage } from './features/settings/CompanySettingsPage';
-import { AcceptInvitePage, CareersSlugRedirect, ForgotPasswordPage, ResetPasswordPage, SignupPage, VerifyEmailPage } from './features/auth/SignupPage';
-import { InboxPage } from './features/auth/InboxPage';
-import { AuditLogPage } from './features/audit/AuditLogPage';
+import { Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Guard } from './components/Guard';
 import { CandidateLogin } from './features/portal/CandidateLogin';
 import { CandidatePortal } from './features/portal/CandidatePortal';
-import { MyInterviewsPage } from './features/interviews/MyInterviewsPage';
-import { AssistantPage } from './features/assistant/AssistantPage';
-import { LoginPage } from './features/auth/LoginPage';
-import { CampaignDetailPage } from './features/campaigns/CampaignDetailPage';
-import { CampaignEditorPage } from './features/campaigns/CampaignEditorPage';
-import { CampaignsPage } from './features/campaigns/CampaignsPage';
-import { CandidatePoolPage } from './features/candidates/CandidatePoolPage';
-import { CandidateProfilePage } from './features/candidates/CandidateProfilePage';
-import { PoolInsightsPage } from './features/candidates/PoolInsights';
 import { Applied } from './features/careers/Applied';
 import { ApplyForm } from './features/careers/ApplyForm';
 import { CareersHome } from './features/careers/CareersHome';
 import { CareersJob } from './features/careers/CareersJob';
 import { CareersLayout } from './features/careers/CareersLayout';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { JobDetailPage } from './features/jobs/JobDetailPage';
-import { JobEditorPage } from './features/jobs/JobEditorPage';
-import { JobsPage } from './features/jobs/JobsPage';
-import { JdDetailPage } from './features/jds/JdDetailPage';
-import { JdEditorPage } from './features/jds/JdEditorPage';
-import { JdListPage } from './features/jds/JdListPage';
-import { JdMatchingPage } from './features/matching/JdMatchingPage';
-import { NotesRoute } from './features/notes/NotesRoute';
-import { PipelinePage } from './features/pipeline/PipelinePage';
-import { SystemConfigPage } from './features/system-config/SystemConfigPage';
-import { TaContributionPage } from './features/ta-contribution/TaContributionPage';
-import { TaxonomyPage } from './features/taxonomy/TaxonomyPage';
-import { UltraUploadPage } from './features/upload/UltraUploadPage';
-import { UploadPage } from './features/upload/UploadPage';
-import { UsersPage } from './features/users/UsersPage';
+import { PageLoading } from './components/PageLoading';
+// The staff app is its own lazily loaded chunk, so the public careers site stays small on slow mobile networks.
+import {
+  AssistantPage, AuditLogPage, CampaignDetailPage, CampaignEditorPage, CampaignsPage, CandidatePoolPage, CandidateProfilePage,
+  CompanySettingsPage, DashboardPage, Guard, JdDetailPage, JdEditorPage, JdListPage, JdMatchingPage, JobDetailPage, JobEditorPage,
+  JobsPage, MyInterviewsPage, NotesRoute, PipelinePage, PoolInsightsPage, SystemConfigPage, TaContributionPage, TaxonomyPage,
+  UltraUploadPage, UploadPage, UsersPage,
+} from './staffLazy';
+import { AcceptInvitePage, CareersSlugRedirect, ForgotPasswordPage, InboxPage, LoginPage, ResetPasswordPage, SignupPage, VerifyEmailPage } from './authLazy';
 
 export function AppRoutes() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/" element={<Guard perms={['pool']} redirect><DashboardPage /></Guard>} />
       <Route path="/login" element={<LoginPage />} />
@@ -95,5 +76,6 @@ export function AppRoutes() {
       <Route path="/dashboard" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

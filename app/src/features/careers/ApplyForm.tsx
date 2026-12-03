@@ -2,22 +2,28 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { mulberry32 } from '../../data/seed';
 import { cvPrefill, hashString, parseReport, UPLOAD_LIMITS, validateFiles } from '../../domain/parseCv';
-import { useT, type TKey } from '../../i18n/i18n';
-import type { CandidateInput } from '../../domain/types';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
+import type { CandidateInput, JobQuestion, Lang } from '../../domain/types';
 import { useStore } from '../../store/store';
 import { JobUnavailable } from './JobBits';
+import { useEmployerName } from './branding';
 
 const INPUT = 'w-full h-12 px-4 rounded-lg bg-background-light ring-1 ring-gray-200 focus:ring-2 focus:ring-primary outline-none text-sm';
 const CV_LIMITS = { ...UPLOAD_LIMITS, extensions: ['pdf', 'docx'] };
 const LINKEDIN = /^(https?:\/\/|(www\.)?linkedin\.com\/)/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Sentence-case labels (all-caps labels read as shouting and hid the casing of names such as LinkedIn). */
+const LABEL = 'block text-sm font-semibold text-ink';
+/** The question in the careers language, falling back to the label it was written with. */
+const questionText = (q: JobQuestion, lang: Lang) => (lang === 'vi' && q.labelVi?.trim()) || q.label;
+
 type Errors = Partial<Record<'name' | 'contact' | 'email' | 'linkedin' | 'cv' | 'consent', TKey>>;
 
 function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs font-bold uppercase tracking-wide">{label}</label>
+      <label htmlFor={id} className={LABEL}>{label}</label>
       {children}
       {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
     </div>
@@ -40,6 +46,8 @@ function loadDraft(jobId: string | undefined): Draft | undefined {
 /** Public apply form; the CV picker is simulated (type and size are checked, nothing is uploaded). */
 export function ApplyForm() {
   const t = useT('careers');
+  const employer = useEmployerName();
+  const [lang] = useLang('careers');
   const navigate = useNavigate();
   const { jobId } = useParams();
   const job = useStore((s) => s.jobs.find((j) => j.id === jobId));
@@ -78,7 +86,8 @@ export function ApplyForm() {
       // Simulated parse: only fills what is still empty, never what the applicant typed.
       const p = cvPrefill(accepted[0], mulberry32(hashString(accepted[0].name)));
       setParsed(p);
-      setForm((f) => ({ ...f, name: f.name || p.name, phone: f.phone || p.phone || '' }));
+      // The demo parser leaves the email empty on purpose (a guessed address could merge into someone else's profile).
+      setForm((f) => ({ ...f, name: f.name || p.name, email: f.email || p.email || '', phone: f.phone || p.phone || '' }));
     }
     const bad = rejected[0]?.reason;
     setErrors((e) => ({ ...e, cv: bad ? (bad === 'size' ? 'careers.apply.err.size' : 'careers.apply.err.type') : undefined }));
@@ -133,18 +142,7 @@ export function ApplyForm() {
       <h1 className="text-2xl font-bold tracking-tight">{t('careers.apply.title', { job: job.title })}</h1>
       <p className="text-sm text-ink-muted mt-1">{t('careers.apply.subtitle')}</p>
       <form noValidate onSubmit={submit} className="mt-6 space-y-5">
-        <Field id="ap-name" label={t('careers.apply.name')} error={err('name')}>
-          <input id="ap-name" className={INPUT} value={form.name} onChange={set('name')} autoComplete="name" />
-        </Field>
-        <Field id="ap-email" label={t('careers.apply.email')} error={err('email') ?? err('contact')}>
-          <input id="ap-email" type="email" className={INPUT} value={form.email} onChange={set('email')} autoComplete="email" />
-        </Field>
-        <Field id="ap-phone" label={t('careers.apply.phone')}>
-          <input id="ap-phone" type="tel" className={INPUT} value={form.phone} onChange={set('phone')} autoComplete="tel" />
-        </Field>
-        <Field id="ap-linkedin" label={t('careers.apply.linkedin')} error={err('linkedin')}>
-          <input id="ap-linkedin" type="url" className={INPUT} value={form.linkedin} onChange={set('linkedin')} placeholder="https://linkedin.com/in/..." />
-        </Field>
+        {/* CV first: picking it fills the name and phone below ("Upload your CV, we fill the form for you"). */}
         <Field id="ap-cv" label={t('careers.apply.cv')} error={err('cv')}>
           {/* Styled drop zone over a visually hidden input (the browser's own "Choose File" ignores the page language). */}
           <div
@@ -164,16 +162,29 @@ export function ApplyForm() {
               <p className="text-xs text-ink-muted">{cv ? t('careers.apply.cvReplace') : 'PDF, DOCX · 5 MB'}</p>
             </div>
           </div>
+          <p className="text-xs text-ink-muted">{t('careers.apply.cvHint')}</p>
           <input id="ap-cv" type="file" accept=".pdf,.docx" onChange={(e) => pickCv(e.target.files?.[0])} className="sr-only" />
+        </Field>
+        <Field id="ap-name" label={t('careers.apply.name')} error={err('name')}>
+          <input id="ap-name" className={INPUT} value={form.name} onChange={set('name')} autoComplete="name" />
+        </Field>
+        <Field id="ap-email" label={t('careers.apply.email')} error={err('email') ?? err('contact')}>
+          <input id="ap-email" type="email" className={INPUT} value={form.email} onChange={set('email')} autoComplete="email" />
+        </Field>
+        <Field id="ap-phone" label={t('careers.apply.phone')}>
+          <input id="ap-phone" type="tel" className={INPUT} value={form.phone} onChange={set('phone')} autoComplete="tel" />
+        </Field>
+        <Field id="ap-linkedin" label={t('careers.apply.linkedin')} error={err('linkedin')}>
+          <input id="ap-linkedin" type="url" className={INPUT} value={form.linkedin} onChange={set('linkedin')} placeholder="https://linkedin.com/in/..." />
         </Field>
         {questions.map((q) => {
           const id = `ap-q-${q.id}`;
           // Optional questions say so, so a blank answer does not look like a missed field.
-          const label = `${q.label}${q.required ? ' *' : ` ${t('careers.apply.optionalMark')}`}`;
+          const label = `${questionText(q, lang)}${q.required ? ' *' : ` ${t('careers.apply.optionalMark')}`}`;
           const error = answerErrors.includes(q.id) ? t('careers.apply.err.answer') : undefined;
           return q.type === 'yesno' ? (
             <fieldset key={q.id} className="space-y-1.5">
-              <legend className="block text-xs font-bold uppercase tracking-wide">{label}</legend>
+              <legend className={LABEL}>{label}</legend>
               <div className="flex gap-3">
                 {(['yes', 'no'] as const).map((v) => (
                   <label key={v} className={`h-11 px-5 rounded-lg ring-1 flex items-center gap-2 text-sm cursor-pointer ${answers[q.id] === v ? 'ring-2 ring-primary bg-primary/5' : 'ring-gray-200 bg-background-light'}`}>
@@ -193,7 +204,7 @@ export function ApplyForm() {
         <div>
           <label className="flex items-start gap-3 text-sm cursor-pointer">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 size-4 accent-primary" />
-            <span>{t('careers.apply.consent')}</span>
+            <span>{t('careers.apply.consent', { company: employer })}</span>
           </label>
           {errors.consent && <p role="alert" className="text-xs text-red-500 mt-1.5">{t(errors.consent)}</p>}
         </div>

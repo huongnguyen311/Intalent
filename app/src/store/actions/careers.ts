@@ -1,6 +1,6 @@
 import { PRIVACY_POLICY_VERSION } from '../../domain/privacy';
 import { findDuplicate } from '../../domain/dedupe';
-import { fillTemplate, TEMPLATE } from '../../domain/hiring';
+import { EMAIL_LANG, fillTemplate, TEMPLATE, templateSubject, templateText } from '../../domain/hiring';
 import { creditedCampaign } from '../../domain/campaigns';
 import { CAREERS_ACTOR, SOURCE_CAREERS } from '../../domain/sources';
 import type { DemoActions, Env, Get, Set } from './types';
@@ -44,10 +44,13 @@ export function careersActions(set: Set, get: Get, env: Env): Pick<DemoActions, 
       }
       // Automatic acknowledgement (simulated), logged so HR can see it went out.
       const tpl = get().prompts.find((p) => p.id === TEMPLATE.received);
+      // Written in the language the applicant used on the careers site (Vietnamese by default).
+      const mailLang = get().ui.careersLang ?? EMAIL_LANG;
       if (tpl) {
+        const vars = { name: candidate.name, job: job.title };
         get().sendEmail({
           candidateId: candidate.id, applicationId: application.id, templateId: tpl.id, auto: true,
-          subject: `${tpl.name} – ${job.title}`, body: fillTemplate(tpl.text, { name: candidate.name, job: job.title }),
+          subject: fillTemplate(templateSubject(tpl, mailLang), vars), body: fillTemplate(templateText(tpl, mailLang), vars),
         }, CAREERS_ACTOR);
       }
       return { ok: true, application, created };

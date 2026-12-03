@@ -5,7 +5,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { AppLayout } from '../../components/AppLayout';
 import { RecruitmentRow } from './RecruitmentRow';
 import { DateRangeControl } from './DashboardWidgets';
-import { dashboardMetrics, recruitmentMetrics, type DateRange, type Period } from '../../domain/metrics';
+import { dashboardMetrics, rangeBounds, recruitmentMetrics, type DateRange, type Period } from '../../domain/metrics';
+import { RoundPassRates } from './RoundPassRates';
 import { localStamp } from '../../domain/hiring';
 import { DASHBOARD_RECRUITERS } from '../../data/seed';
 import { useShowNew } from '../../hooks';
@@ -79,8 +80,9 @@ export function DashboardPage() {
     const state = { ...data, jobs, applications } as Parameters<typeof dashboardMetrics>[0];
     const all = dashboardMetrics(state, period, new Date());
     // The app Dashboard filters by its date-range dropdown; the mockup keeps its period buttons.
-    return showNew ? { ...all, recruitment: recruitmentMetrics(state, range, new Date()) } : all;
+    return showNew ? { ...all, recruitment: recruitmentMetrics(state, range, new Date()), scoped: { jobs, applications } } : { ...all, scoped: { jobs, applications } };
   }, [data, period, range, showNew, user, recruiterFilter]);
+  const bounds = rangeBounds(range, new Date());
 
   // App: the Dashboard is recruitment only; the talent-pool charts live on Candidate Pool (PoolInsights).
   if (showNew) {
@@ -94,6 +96,7 @@ export function DashboardPage() {
             recruiterFilter={recruiterFilter}
             onRecruiter={setRecruiterFilter}
             period={<DateRangeControl value={range} onChange={setRange} today={localStamp(new Date()).slice(0, 10)} />}
+            passRates={<RoundPassRates applications={m.scoped.applications} jobs={m.scoped.jobs} from={bounds.from} until={bounds.until} />}
           />
         </div>
       </AppLayout>

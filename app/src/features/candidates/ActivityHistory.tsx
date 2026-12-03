@@ -1,17 +1,18 @@
 import { useMemo } from 'react';
 import { userName } from '../../domain/users';
-import { useT } from '../../i18n/i18n';
+import { formatDateTime } from '../../i18n/dates';
+import { useLang, useT } from '../../i18n/i18n';
+import { actorLabel } from '../../domain/sources';
 import { useStore } from '../../store/store';
 import { useActivityDetail } from '../audit/useActivityDetail';
 
-const fmt = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-};
+/** "3 Dec 2026, 14:05" in English, "03/12/2026 14:05" in Vietnamese. */
+const fmt = (iso: string) => formatDateTime(iso);
 
 /** Everything logged about this candidate (created, merged, owner change, emails, stages…), newest first. */
 export function ActivityHistory({ candidateId }: { candidateId: string }) {
   const t = useT();
+  const [lang] = useLang();
   const activities = useStore((s) => s.activities);
   const users = useStore((s) => s.users);
   const detailOf = useActivityDetail();
@@ -37,7 +38,7 @@ export function ActivityHistory({ candidateId }: { candidateId: string }) {
             <li key={`${a.at}-${i}`} className="pl-4 relative">
               <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full bg-primary/70" />
               <p className="text-sm text-ink dark:text-white">{detailOf(a)}</p>
-              <p className="text-xs text-ink-muted">{userName(users, a.by) || a.by} · {fmt(a.at)}</p>
+              <p className="text-xs text-ink-muted">{actorLabel(userName(users, a.by) || a.by, lang)} · {fmt(a.at)}</p>
             </li>
           ))}
         </ol>

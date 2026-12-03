@@ -13,7 +13,7 @@ import { CAPTION, OpenJobs, Panel, TodayPanel, ActivityPanel, TRACK } from './Da
  * - one surface style: white, 16px radius, hairline border, no drop shadow; inner marks use 4px radius;
  * - sentence-case titles and muted captions, no uppercase eyebrow labels;
  * - data colour is the brand primary only (each chart is a single series); red is kept for the funnel's weakest step;
- * - the KPIs use the app-wide StatCard (compact card, soft shadow, tinted icon), like Users and the pool overview.
+ * - the KPIs use the app-wide StatCard (compact card, soft shadow) in its `quiet` accent: neutral icon tile, no strip.
  */
 const SELECT = 'h-9 rounded-lg border border-hairline bg-white dark:bg-dark-surface dark:border-white/10 pl-3 pr-9 text-xs font-semibold text-slate-700 dark:text-gray-200';
 
@@ -38,6 +38,23 @@ function Meter({ label, value, caption, testId }: { label: string; value?: numbe
 /** Common Vietnamese family names (unaccented), to tell "Pham Gia Huy" from "Anna Smith". */
 const VN_FAMILY = new Set(['nguyen', 'tran', 'le', 'pham', 'hoang', 'huynh', 'phan', 'vu', 'vo', 'dang', 'bui', 'do', 'ho', 'ngo', 'duong', 'ly', 'mai', 'truong', 'dinh', 'ha', 'cao', 'lam', 'trinh', 'doan', 'luong', 'luu', 'ta', 'chu', 'kieu', 'quach', 'to', 'thai', 'nong', 'la']);
 
+/** Account names that are a role or system label rather than a person's name ("Super Admin", "Recruiter"). */
+const ROLE_NAMES = new Set(['super admin', 'admin', 'administrator', 'recruitment lead', 'recruiter', 'hiring manager', 'interviewer', 'system']);
+
+/**
+ * The name the dashboard greets: a person's given name ("Huy" for "Pham Gia Huy", "Anna" for "Anna Smith"), but the
+ * whole name when it is a single word or a role/system label ("Super Admin", not "Super").
+ */
+export function greetingName(name: string | undefined, role: string | undefined, lang: string): string {
+  const full = (name ?? '').trim().replace(/\s+/g, ' ');
+  const parts = full ? full.split(' ') : [];
+  if (parts.length < 2) return full;
+  const lower = full.toLowerCase();
+  if (lower === (role ?? '').trim().toLowerCase() || ROLE_NAMES.has(lower)) return full;
+  // A Vietnamese name (family name first: "Pham Gia Huy") is greeted by its last word whatever the UI language.
+  return VN_FAMILY.has(parts[0].toLowerCase()) || lang === 'vi' ? parts[parts.length - 1] : parts[0];
+}
+
 /**
  * New (non-mockup) row: recruitment pipeline health (PRD 3.8). Hidden in fixture mode via useShowNew.
  * Order: greeting with today's load and the filters; KPI band; to-do | interview week; funnel | quality;
@@ -45,8 +62,10 @@ const VN_FAMILY = new Set(['nguyen', 'tran', 'le', 'pham', 'hoang', 'huynh', 'ph
  * Over-SLA cases are not a tile of their own: the to-do list already names each one.
  * Recruitment cost is left out on purpose: the app records no cost data yet.
  */
-export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruiter, period, now = Date.now() }: {
+export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruiter, period, passRates, now = Date.now() }: {
   metrics: DashboardMetrics['recruitment'];
+  /** Pass rate per round ("Tỷ lệ qua vòng"), shown under the funnel. */
+  passRates?: React.ReactNode;
   /** The date-range buttons, shown with the job / recruiter filters. */
   period?: React.ReactNode;
   now?: number;
@@ -90,9 +109,7 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
   ];
 
   const hour = new Date(now).getHours();
-  // A Vietnamese name (family name first: "Pham Gia Huy") is greeted by its last word whatever the UI language.
-  const parts = me?.name.trim().split(/\s+/) ?? [];
-  const firstName = (VN_FAMILY.has(parts[0]?.toLowerCase() ?? '') || lang === 'vi' ? parts[parts.length - 1] : parts[0]) ?? '';
+  const firstName = greetingName(me?.name, me?.role, lang);
   const greeting = t(hour < 12 ? 'dashboard.hello.morning' : hour < 18 ? 'dashboard.hello.afternoon' : 'dashboard.hello.evening', { name: firstName });
   const todayInterviews = metrics.week.interviews.filter((i) => i.at.startsWith(metrics.week.today)).length;
   const dateLine = new Date(now).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -124,7 +141,8 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
             key={k.key}
             icon={k.icon}
             tone={k.tone}
-            accent="top"
+            // No coloured top strip or tinted chips: the figures carry the row, not five accent colours.
+            accent="quiet"
             label={k.label}
             value={k.unit ? <>{k.value} <span className="text-sm font-normal text-muted">{k.unit}</span></> : k.value}
             hint={k.caption}
@@ -166,6 +184,8 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
           </div>
         </Panel>
       </div>
+
+      {passRates}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <OpenJobs jobs={metrics.openJobsList} now={now} />

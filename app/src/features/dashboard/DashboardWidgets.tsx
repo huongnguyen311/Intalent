@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar, toneFor } from '../../components/Avatar';
+import { DateHint } from '../../components/DateHint';
+import { isFixtureMode } from '../../data/fixtureMockup';
 import { PERIODS, type DashboardMetrics, type DateRange, type OpenJobRow, type Period, type WeekInterview } from '../../domain/metrics';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
+import { roundName } from '../../domain/rounds';
 import type { Stage } from '../../domain/types';
+import { useStore } from '../../store/store';
+import { formatDate } from '../../i18n/dates';
 import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { ApprovalsRow, TODO_ICON, useApprovals, useTodo, useTodoHref, useTodoLabels } from '../todo/TodoList';
 
@@ -61,11 +66,18 @@ export function DateRangeControl({ value, onChange, today }: { value: DateRange;
       </select>
       {value.kind === 'custom' && (
         <>
-          <input type="date" aria-label={t('dashboard.range.from')} className={RANGE_SELECT} value={value.from} max={value.to || undefined}
-            onChange={(e) => onChange({ ...value, from: e.target.value })} />
+          {/* The day spelled out under each picker: the native input follows the browser locale (often mm/dd). */}
+          <div className="flex flex-col">
+            <input type="date" aria-label={t('dashboard.range.from')} className={RANGE_SELECT} value={value.from} max={value.to || undefined}
+              onChange={(e) => onChange({ ...value, from: e.target.value })} />
+            <DateHint value={value.from} />
+          </div>
           <span aria-hidden="true" className="text-xs text-muted">–</span>
-          <input type="date" aria-label={t('dashboard.range.to')} className={RANGE_SELECT} value={value.to} min={value.from || undefined}
-            onChange={(e) => onChange({ ...value, to: e.target.value })} />
+          <div className="flex flex-col">
+            <input type="date" aria-label={t('dashboard.range.to')} className={RANGE_SELECT} value={value.to} min={value.from || undefined}
+              onChange={(e) => onChange({ ...value, to: e.target.value })} />
+            <DateHint value={value.to} />
+          </div>
         </>
       )}
     </div>
@@ -97,14 +109,16 @@ export function PeriodControl({ value, onChange, testId }: { value: Period; onCh
 }
 
 /** Soft status pill: green for hired, red for rejected/withdrawn, amber for offer, neutral otherwise. Always a text label. */
-export function StagePill({ stage }: { stage: Stage }) {
+export function StagePill({ stage, jobId }: { stage: Stage; jobId?: string }) {
   const [lang] = useLang();
+  // The job's own column name ("Phỏng vấn HR") when the row belongs to a job.
+  const job = useStore((s) => (jobId ? s.jobs.find((j) => j.id === jobId) : undefined));
   const tone =
     stage === 'hired' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
       : stage === 'rejected' || stage === 'withdrawn' ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300'
         : stage === 'offer' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
           : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-gray-200';
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{stageLabel(stage, lang)}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{jobStageLabel(job, stage, lang)}</span>;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -140,6 +154,8 @@ function relative(iso: string, now: number, locale: string): string {
   if (Math.abs(mins) < 60) return rtf.format(mins, 'minute');
   if (Math.abs(mins) < 60 * 24) return rtf.format(Math.round(mins / 60), 'hour');
   if (Math.abs(mins) < 60 * 24 * 7) return rtf.format(Math.round(mins / 1440), 'day');
+  // App: the app's date format ("Nov 30, 2026" / 30/11/2026); the mockup keeps its numeric day/month.
+  if (!isFixtureMode()) return formatDate(iso.slice(0, 10), locale.startsWith('vi') ? 'vi' : 'en');
   return new Date(iso).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
 }
 
@@ -299,6 +315,7 @@ function endOf(i: WeekInterview) {
 /** One interview: start/end time, a thin rail, candidate + round/place, and a copy button for meeting links. */
 function InterviewRow({ i, lead }: { i: WeekInterview; lead: React.ReactNode }) {
   const t = useT();
+  const [lang] = useLang();
   const link = looksLikeLink(i.place);
   return (
     <li className={ROW}>
@@ -308,7 +325,7 @@ function InterviewRow({ i, lead }: { i: WeekInterview; lead: React.ReactNode }) 
         <span className={LINE1}>{i.candidate}</span>
         <span className={`${LINE2} flex items-center gap-1`} title={`${t(`interview.mode.${i.mode}` as TKey)}: ${i.place}`}>
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{MODE_ICON[i.mode]}</span>
-          <span className="truncate">{i.round}{i.place && !link ? `, ${i.place}` : ''}</span>
+          <span className="truncate">{roundName(i.round, lang)}{i.place && !link ? `, ${i.place}` : ''}</span>
         </span>
       </Link>
       {link && <CopyButton text={i.place} />}
@@ -342,7 +359,7 @@ function ActivityColumn({ items, now }: { items: DashboardMetrics['recruitment']
                   <span className={LINE1}>{a.candidate}</span>
                   <span className={LINE2}>{relative(a.at, now, locale)}, {a.job}</span>
                 </span>
-                <StagePill stage={a.stage} />
+                <StagePill stage={a.stage} jobId={a.jobId} />
               </Link>
             </li>
           ))}

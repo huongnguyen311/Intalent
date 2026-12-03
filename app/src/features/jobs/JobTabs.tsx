@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Chip } from '../../components/Chip';
-import { campaignJobIds } from '../../domain/campaigns';
-import { stageLabel } from '../../domain/stages';
+import { campaignJobIds, displayStatus } from '../../domain/campaigns';
+import { todayIso } from '../../domain/jobUrgency';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { Application, Campaign, Job } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
+import { sourceLabel } from '../../domain/sources';
 import { useStore } from '../../store/store';
 import { useMe } from '../../store/session';
 import { can } from '../../domain/permissions';
@@ -52,8 +54,8 @@ export function CandidatesTab({ job }: { job: Job }) {
                     <td className={TD}>
                       <Link to={`/candidates/${a.candidateId}`} className="font-bold text-slate-800 dark:text-gray-200 hover:text-primary transition-colors">{c?.name ?? a.candidateId}</Link>
                     </td>
-                    <td className={TD}><Chip>{stageLabel(a.stage, lang)}</Chip></td>
-                    <td className={TD}>{a.source}</td>
+                    <td className={TD}><Chip>{jobStageLabel(job, a.stage, lang)}</Chip></td>
+                    <td className={TD}>{sourceLabel(a.source, lang)}</td>
                     <td className={TD}>{t(`jobs.via.${a.via}`)}</td>
                     <td className={TD}>{fullDate(a.addedAt)}</td>
                   </tr>
@@ -93,7 +95,7 @@ export function CampaignsTab({ job }: { job: Job }) {
                 {canCampaign ? <Link to={`/campaigns/${c.id}`} className="font-bold text-slate-800 dark:text-gray-200 hover:text-primary transition-colors">{c.name}</Link> : <span className="font-bold text-slate-800 dark:text-gray-200">{c.name}</span>}
               </td>
               <td className={TD}>{fullDate(c.start)} – {fullDate(c.end)}</td>
-              <td className={`${TD} capitalize`}>{c.status}</td>
+              <td className={`${TD} capitalize`}>{displayStatus(c, todayIso())}</td>
             </tr>
           ))}
           {campaigns.length === 0 && (

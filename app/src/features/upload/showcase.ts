@@ -1,4 +1,5 @@
 import { mulberry32 } from '../../data/seed';
+import { findDuplicateMatch } from '../../domain/dedupe';
 import { hashString, parseCvFile, parseReport, type UploadLimits } from '../../domain/parseCv';
 import type { Candidate } from '../../domain/types';
 import type { QueueRow } from './useUploadQueue';
@@ -9,9 +10,9 @@ const MB = 1024 * KB;
 const cvName = (name: string, ext = 'pdf') => `${name.replace(/\s+/g, '_')}_CV.${ext}`;
 
 /**
- * Rows already in the queue when the page opens, so every state is visible without uploading: CVs added to the
+ * Sample rows loaded by the empty queue's "Show an example queue" link, so every state is visible without uploading: CVs added to the
  * pool, one merged, one possible duplicate waiting for HR (Merge / Skip work), one skipped and the per-file
- * failure reasons (type, size, parse). Both upload modes open on this same list. They point at existing candidates and write nothing to the store until HR acts on the duplicate.
+ * failure reasons (type, size, parse). Both upload modes show this same list. They point at existing candidates and write nothing to the store until HR acts on the duplicate.
  */
 export function showcaseRows(limits: UploadLimits, candidates: Candidate[]): QueueRow[] {
   if (candidates.length < 6) return [];
@@ -30,7 +31,7 @@ export function showcaseRows(limits: UploadLimits, candidates: Candidate[]): Que
       outcome: 'created' as const, candidateId: c.id,
     })),
     { name: cvName(merged.name, 'docx'), size: size(5), status: 'done', progress: 100, outcome: 'merged', candidateId: merged.id },
-    { ...dupFile, status: 'review', progress: 100, input, duplicateId: dup.id, duplicateName: dup.name },
+    { ...dupFile, status: 'review', progress: 100, input, duplicateId: dup.id, duplicateName: dup.name, duplicateBy: findDuplicateMatch([dup], input)?.by },
     { name: 'Tran_Van_Binh_CV_cu.pdf', size: size(7), status: 'skipped', progress: 100 },
     { name: 'Portfolio_thiet_ke.png', size: 2 * MB, status: 'failed', progress: 0, reason: 'type' },
     { name: 'Nguyen_Hoai_Nam_CV_scan.pdf', size: Math.round(8.4 * MB), status: 'failed', progress: 0, reason: 'size' },

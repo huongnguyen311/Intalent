@@ -1,5 +1,6 @@
 import { evaluateApplication, requirementsForJob } from '../../domain/aiEvaluation';
 import { matchRule } from '../../domain/pipelineConfig';
+import { leavesProcess, upcomingRounds } from '../../domain/rounds';
 import type { Activity, Application, ApplicationRating } from '../../domain/types';
 import type { DemoActions, Env, Get, Set } from './types';
 
@@ -110,8 +111,12 @@ export function applicationActions(
       const at = env.now();
       // A reason only belongs to the rejection it was given for.
       const { rejectedReason: _gone, rejectedCode: _code, ...kept } = app;
+      // Leaving the process (Rejected / Withdrawn) cancels the rounds still ahead, unless the user chose to keep them.
+      const cancel = leavesProcess(to) && opts?.cancelUpcoming !== false ? upcomingRounds(app, new Date(at)) : [];
+      const cancelIds = new Set(cancel.map((iv) => iv.id));
       const next: Application = {
         ...kept,
+        ...(cancel.length ? { interviews: app.interviews?.map((iv) => (cancelIds.has(iv.id) ? { ...iv, status: 'cancelled' as const } : iv)) } : {}),
         stage: to,
         stageEnteredAt: at,
         history: [...app.history, { stage: to, at, by, ...(trimmedNote ? { note: trimmedNote } : {}), ...(opts?.ruleId ? { ruleId: opts.ruleId } : {}) }],
@@ -127,9 +132,13 @@ export function applicationActions(
         at,
         detail: `${app.stage} to ${to}${code ? ` [${code}]` : ''}${trimmed || trimmedNote ? `: ${trimmed || trimmedNote}` : ''}`,
       };
+      const cancelled: Activity[] = cancel.map((iv) => ({
+        type: 'interview_cancelled', candidateId: app.candidateId, applicationId: app.id, jobId: app.jobId, by, at,
+        detail: `${iv.round} cancelled (candidate ${to})`,
+      }));
       set((s) => ({
         applications: s.applications.map((a) => (a.id === appId ? next : a)),
-        activities: [...s.activities, activity],
+        activities: [...s.activities, activity, ...cancelled],
       }));
       return true;
     },

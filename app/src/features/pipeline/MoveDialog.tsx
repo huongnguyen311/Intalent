@@ -12,8 +12,22 @@ type Props = {
   to: Stage;
   /** Shows "Email the candidate" when this stage has a template and the candidate has an address. */
   canEmail?: boolean;
+  /** Stage email setting (Pipeline settings): `auto` ticks the email box already. */
+  emailMode?: 'ask' | 'auto';
+  /** Name of the template the email uses, shown under the checkbox. */
+  emailTemplate?: string;
+  /** Moving one card into an interview-type stage: offers "Schedule the interview now" (opens the schedule dialog after the move). */
+  canSchedule?: boolean;
+  /** Whether that box starts ticked (on when the card has no upcoming round for the stage yet). */
+  scheduleDefault?: boolean;
+  /** Rejected / Withdrawn: the card's upcoming rounds ("Phỏng vấn quản lý · Fri 04/12 · 15:30"); bulk moves pass the total as `upcomingCount`. */
+  upcoming?: string[];
+  upcomingCount?: number;
+  /** "Cancel N upcoming interviews" (controlled by the caller, ticked by default). */
+  cancelUpcoming?: boolean;
+  onCancelUpcomingChange?: (on: boolean) => void;
   onCancel: () => void;
-  onConfirm: (note: string, notify: boolean, code?: RejectCode) => void;
+  onConfirm: (note: string, notify: boolean, code?: RejectCode, schedule?: boolean) => void;
 };
 
 
@@ -21,19 +35,21 @@ type Props = {
  * Every stage move asks for a note (optional). Rejecting asks for a reason category, plus a note when the category is "Other".
  * `name` may be a single candidate or "N candidates" for a bulk move. Cancel leaves the cards where they were.
  */
-export function MoveDialog({ open, name, to, canEmail = false, onCancel, onConfirm }: Props) {
+export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask', emailTemplate, canSchedule = false, scheduleDefault = false, upcoming = [], upcomingCount, cancelUpcoming = true, onCancelUpcomingChange, onCancel, onConfirm }: Props) {
   const t = useT();
   const label = useStageName();
   const [note, setNote] = useState('');
   const [notify, setNotify] = useState(false);
   const [code, setCode] = useState<RejectCode | ''>('');
+  const [schedule, setSchedule] = useState(false);
   useEffect(() => {
     if (open) {
       setNote('');
-      setNotify(false);
+      setNotify(emailMode === 'auto');
       setCode('');
+      setSchedule(scheduleDefault);
     }
-  }, [open]);
+  }, [open, emailMode, scheduleDefault]);
   const trimmed = note.trim();
   const reject = to === 'rejected';
   const blocked = reject && (!code || (code === 'other' && !trimmed));
@@ -52,7 +68,7 @@ export function MoveDialog({ open, name, to, canEmail = false, onCancel, onConfi
           </button>
           <button
             disabled={blocked}
-            onClick={() => onConfirm(trimmed, canEmail && notify, reject && code ? code : undefined)}
+            onClick={() => onConfirm(trimmed, canEmail && notify, reject && code ? code : undefined, canSchedule && schedule)}
             className={`px-4 py-2 text-sm font-medium text-white rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${reject ? 'bg-red-500 hover:bg-red-600' : 'bg-primary hover:bg-primary-hover'}`}
           >
             {t(reject ? 'pipeline.reject.confirm' : 'pipeline.move.confirm')}
@@ -90,10 +106,36 @@ export function MoveDialog({ open, name, to, canEmail = false, onCancel, onConfi
           />
         </div>
         {canEmail && (
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
-            {t(reject ? 'pipeline.move.notifyReject' : 'pipeline.move.notify')}
-          </label>
+          <div className="flex flex-col gap-0.5">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
+              {emailMode === 'auto' ? t('pipeline.move.notifyAuto') : t(reject ? 'pipeline.move.notifyReject' : 'pipeline.move.notify')}
+            </label>
+            {emailTemplate && <span className="pl-6 text-xs text-ink-muted">{t('pipeline.move.notifyTemplate', { template: emailTemplate })}</span>}
+          </div>
+        )}
+        {(upcomingCount ?? upcoming.length) > 0 && (
+          <div className="flex flex-col gap-0.5" data-testid="cancel-upcoming">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={cancelUpcoming} onChange={(e) => onCancelUpcomingChange?.(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
+              {t('pipeline.reject.cancelRounds', { n: upcomingCount ?? upcoming.length })}
+            </label>
+            {upcoming.length > 0 && (
+              <ul className="pl-6 text-xs text-ink-muted list-disc list-inside">
+                {upcoming.map((u) => <li key={u}>{u}</li>)}
+              </ul>
+            )}
+            <span className="pl-6 text-xs text-ink-muted">{t('pipeline.reject.cancelRoundsHint')}</span>
+          </div>
+        )}
+        {canSchedule && (
+          <div className="flex flex-col gap-0.5">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
+              {t('pipeline.move.schedule')}
+            </label>
+            <span className="pl-6 text-xs text-ink-muted">{t('pipeline.move.scheduleHint')}</span>
+          </div>
         )}
       </div>
     </Modal>

@@ -108,8 +108,8 @@ export function buildShowcaseJob(daysAgo: (d: number) => string): Job {
     salaryMax: 70 * MIL,
     currency: 'VND',
     showSalary: true,
-    collaborators: ['u-huy', 'u-linh', 'u-tien'],
-    interviewers: ['u-thu', 'u-chau'],
+    collaborators: ['u-tien', 'u-huy', 'u-linh'],
+    interviewers: ['u-quang', 'u-nam'],
     questions: [
       { id: 'q-notice', label: 'What is your notice period?', type: 'text', required: true },
       { id: 'q-salary', label: 'What is your expected monthly salary (gross, VND)?', type: 'text', required: false },

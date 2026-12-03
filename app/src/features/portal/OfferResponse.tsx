@@ -3,6 +3,7 @@ import { formatMoney, shortDate } from '../../domain/hiring';
 import type { Application, Offer } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
+import { useEmployerName } from '../careers/branding';
 
 const BTN = 'h-10 px-5 rounded-full text-sm font-bold';
 
@@ -12,6 +13,7 @@ const BTN = 'h-10 px-5 rounded-full text-sm font-bold';
  */
 export function OfferResponse({ app, offer, userId, onDone }: { app: Application; offer: Offer; userId: string; onDone: (ok: boolean, text: string) => void }) {
   const t = useT('careers');
+  const employer = useEmployerName();
   const owner = useStore((s) => s.users.find((u) => u.id === offer.createdBy));
   const [mode, setMode] = useState<'idle' | 'accept' | 'decline'>('idle');
   const [reason, setReason] = useState('');
@@ -39,7 +41,7 @@ export function OfferResponse({ app, offer, userId, onDone }: { app: Application
       )}
       {offer.status === 'sent' && mode === 'accept' && (
         <div className="pt-1 space-y-2">
-          <p className="font-semibold">{t('portal.offer.confirmAccept')}</p>
+          <p className="font-semibold">{t('portal.offer.confirmAccept', { company: employer })}</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => answer(true)} className={`${BTN} bg-emerald-600 text-white`}>{t('portal.offer.confirm')}</button>
             <button type="button" onClick={() => setMode('idle')} className={`${BTN} bg-white ring-1 ring-emerald-200`}>{t('portal.offer.back')}</button>

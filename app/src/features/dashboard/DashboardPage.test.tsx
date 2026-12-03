@@ -5,6 +5,7 @@ import { AppRoutes } from '../../routes';
 import { jobsInScope } from '../../domain/permissions';
 import { signInAs } from '../../store/session';
 import { useStore } from '../../store/store';
+import { greetingName } from './RecruitmentRow';
 
 const at = (path: string) =>
   render(
@@ -37,9 +38,9 @@ describe('Login and Dashboard screens', () => {
     fireEvent.change(range, { target: { value: 'custom' } });
     expect(screen.getByLabelText('From')).toBeInTheDocument();
     expect(screen.getByLabelText('To')).toBeInTheDocument();
-    // Only the two dashboard recruiters are offered, and there is no Create job button.
+    // Only the dashboard recruiters are offered (HR lead, main recruiter, three more), and there is no Create job button.
     const recruiter = screen.getByRole('combobox', { name: 'Recruiter' });
-    expect([...recruiter.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All recruiters', 'Hòa Đặng', 'Tiên Nguyễn']);
+    expect([...recruiter.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All recruiters', 'Hòa Đặng', 'Tiên Nguyễn', 'Pham Gia Huy', 'Do Khanh Linh', 'Dang Minh Chau']);
     expect(screen.queryByRole('link', { name: /Create job/i })).toBeNull();
   });
 
@@ -72,5 +73,38 @@ describe('Login and Dashboard screens', () => {
     expect(screen.getByTestId('funnel-basis')).toHaveTextContent(/furthest stage each application reached, by date added/);
     act(() => useStore.setState((s) => ({ ui: { ...s.ui, lang: 'vi' } })));
     expect(screen.getByTestId('funnel-basis')).toHaveTextContent('Đếm theo giai đoạn xa nhất mỗi hồ sơ đã đạt, theo ngày thêm hồ sơ');
+  });
+});
+
+describe('dashboard greeting', () => {
+  it('greets the default admin by the full name, not "Super"', () => {
+    signInAs(undefined);
+    useStore.setState((s) => ({ ui: { ...s.ui, lang: 'en' } }));
+    at('/');
+    expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Super Admin$/ })).toBeInTheDocument();
+  });
+
+  it('uses the given name for people, the whole name for single words and role labels', () => {
+    expect(greetingName('Super Admin', 'Super Admin', 'en')).toBe('Super Admin');
+    expect(greetingName('Recruiter', 'Recruiter', 'en')).toBe('Recruiter');
+    expect(greetingName('Hiring Manager', 'Recruiter', 'en')).toBe('Hiring Manager');
+    expect(greetingName('Madonna', 'Recruiter', 'en')).toBe('Madonna');
+    expect(greetingName('Anna Smith', 'Recruiter', 'en')).toBe('Anna');
+    expect(greetingName('Pham Gia Huy', 'Recruiter', 'en')).toBe('Huy');
+    expect(greetingName('Anna Smith', 'Recruiter', 'vi')).toBe('Smith');
+    expect(greetingName(undefined, undefined, 'en')).toBe('');
+  });
+});
+
+describe('dashboard KPI cards', () => {
+  it('have no coloured top strip and a neutral icon tile in the app', () => {
+    signInAs(undefined);
+    useStore.setState((s) => ({ ui: { ...s.ui, lang: 'en' } }));
+    at('/');
+    const card = screen.getByTestId('kpi-in-progress');
+    expect(card.querySelector('[class*="h-[3px]"]')).toBeNull();
+    const icon = card.querySelector('.material-symbols-outlined')!;
+    expect(icon.className).toContain('bg-slate-100');
+    expect(icon.className).not.toContain('violet');
   });
 });

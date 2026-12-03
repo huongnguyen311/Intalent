@@ -46,6 +46,17 @@ describe('upsertCandidate', () => {
     expect(store.getState().candidates).toHaveLength(1);
     expect(store.getState().activities.map((a) => a.type)).toEqual(['candidate_created', 'candidate_merged']);
   });
+
+  it('a merged CV file becomes a new CV version (CV updated moves, the pool join date does not)', () => {
+    const { store, candidate } = setup();
+    expect(candidate.cvVersions).toBeUndefined();
+    const merged = store.getState().upsertCandidate({ name: 'Khoa P.', email: 'khoa.pham@example.com', cv: 'Khoa_Pham_CV.pdf' }, ctx).candidate;
+    expect(merged.createdAt).toBe(candidate.createdAt);
+    expect(merged.cvVersions).toEqual([expect.objectContaining({ fileName: 'Khoa_Pham_CV.pdf', at: NOW, by: 'u-admin' })]);
+    // A merge without a CV file (a contact note, say) leaves the CV history alone.
+    const again = store.getState().upsertCandidate({ name: 'Khoa P.', email: 'khoa.pham@example.com' }, ctx).candidate;
+    expect(again.cvVersions).toHaveLength(1);
+  });
 });
 
 describe('updateCandidate', () => {

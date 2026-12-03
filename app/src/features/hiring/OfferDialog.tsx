@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DateHint } from '../../components/DateHint';
 import { Modal } from '../../components/Modal';
 import { toast } from '../../components/Toast';
 import { localStamp, salaryRange } from '../../domain/hiring';
@@ -6,6 +7,7 @@ import { CURRENCIES, type Application, type Currency } from '../../domain/types'
 import { useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
+import { useShowNew } from '../../hooks';
 import { EMPLOYMENTS } from '../jobs/jobForm';
 import { BTN_GHOST, BTN_PRIMARY, FIELD, Field } from './ui';
 
@@ -20,6 +22,8 @@ type Props = { open: boolean; app: Application; onClose: () => void };
 /** Create or edit the offer as a draft. Sending it is a separate step (email), so HR can review first. */
 export function OfferDialog({ open, app, onClose }: Props) {
   const t = useT();
+  // App-only: the mockup fixture keeps its bare date inputs.
+  const showNew = useShowNew();
   const job = useStore((s) => s.jobs.find((j) => j.id === app.jobId));
   const [salary, setSalary] = useState('');
   const [currency, setCurrency] = useState<Currency>('VND');
@@ -82,9 +86,11 @@ export function OfferDialog({ open, app, onClose }: Props) {
         <div className="grid grid-cols-2 gap-3">
           <Field id="of-start" label={t('offer.startDate')}>
             <input id="of-start" type="date" className={FIELD} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            {showNew && <DateHint value={startDate} />}
           </Field>
           <Field id="of-valid" label={t('offer.validUntil')}>
             <input id="of-valid" type="date" className={FIELD} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            {showNew && <DateHint value={validUntil} />}
           </Field>
         </div>
         <Field id="of-contract" label={t('offer.contract')}>

@@ -63,6 +63,9 @@ describe('seed', () => {
       'Senior Frontend Developer',
       'Senior Flutter & Java Engineer',
       'Senior Backend Engineer (Node.js)',
+      'QA Engineer (Manual & Automation)',
+      'UI/UX Designer',
+      'Project Manager (Offshore Delivery)',
     ]);
     expect(s.taxonomy.filter((t) => t.kind === 'english').map((t) => t.label)).toEqual([
       'Advanced', 'Intermediate', 'Basic', 'Fluent',
@@ -98,6 +101,48 @@ describe('seed', () => {
     }
     expect(pairs.size).toBe(s.applications.length);
     for (const j of s.jobs) expect(s.jds.some((d) => d.id === j.jdId)).toBe(true);
+  });
+
+  it('every applicant works in the field of the job they applied to (no cross-field applications)', () => {
+    const s = buildSeed(undefined, Date.parse('2026-12-03T09:00:00.000Z'));
+    // Written out here, independent of the seed's own matcher.
+    const field = (title: string) =>
+      /Marketer|Marketing/.test(title) ? 'Marketing'
+      : /QA/.test(title) ? 'QA'
+      : /Designer/.test(title) ? 'Design'
+      : /Project Manager|Business Analyst|Scrum Master/.test(title) ? 'Delivery'
+      : 'Engineering';
+    const role: [job: RegExp, titles: RegExp][] = [
+      [/Architect/, /Architect|Tech Lead/],
+      [/Frontend/, /Frontend|Full-stack/],
+      [/Backend/, /Backend|Full-stack/],
+      [/Mobile|Flutter/, /Mobile/],
+      [/Tech Lead/, /Tech Lead|Architect|Full-stack|Backend|Frontend/],
+    ];
+    const off = s.applications.flatMap((a) => {
+      const job = s.jobs.find((j) => j.id === a.jobId)!;
+      const { title } = s.candidates.find((c) => c.id === a.candidateId)!;
+      const fit = role.find(([j]) => j.test(job.title));
+      const ok = field(title) === job.department && (job.department !== 'Engineering' || !fit || fit[1].test(title));
+      return ok ? [] : [`${title} -> ${job.title}`];
+    });
+    expect(off).toEqual([]);
+    // Every department with applicants is covered, so the check is not vacuous.
+    expect(new Set(s.applications.map((a) => s.jobs.find((j) => j.id === a.jobId)!.department))).toEqual(new Set(['Engineering', 'Marketing', 'QA', 'Delivery']));
+  });
+
+  it('a few candidates joined the pool in the last days, whatever day the demo runs', () => {
+    for (const iso of ['2026-12-03T09:00:00.000Z', '2027-02-01T02:00:00.000Z', '2027-03-15T16:00:00.000Z']) {
+      const base = Date.parse(iso);
+      const s = buildSeed(undefined, base);
+      const ages = s.candidates.map((c) => (base - Date.parse(c.createdAt)) / 3_600_000);
+      expect(ages.every((h) => h >= 0)).toBe(true);
+      expect(ages.filter((h) => h < 24).length).toBeGreaterThanOrEqual(2);
+      expect(ages.filter((h) => h < 72).length).toBeGreaterThanOrEqual(3);
+      // No application predates the profile it belongs to.
+      const fresh = new Map(s.candidates.filter((c) => base - Date.parse(c.createdAt) < 7 * 86_400_000).map((c) => [c.id, Date.parse(c.createdAt)]));
+      expect(s.applications.filter((a) => fresh.has(a.candidateId) && Date.parse(a.addedAt) < fresh.get(a.candidateId)!)).toEqual([]);
+    }
   });
 
   it('seed is deterministic', () => {

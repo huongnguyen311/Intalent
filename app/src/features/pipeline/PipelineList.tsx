@@ -4,7 +4,8 @@ import { Pagination, usePaginationLabels } from '../../components/Pagination';
 import { aiRank, latestEvaluation } from '../../domain/aiEvaluation';
 import { averageRating, daysInStage, isOverSla } from '../../domain/pipeline';
 import type { Application, Candidate, Job, Stage } from '../../domain/types';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { sourceLabel } from '../../domain/sources';
 import { fullDate } from '../jds/format';
 import { STAGE_COLOR } from '../jobs/JobBits';
 import { awaitsScorecardFrom } from '../../domain/hiring';
@@ -40,6 +41,7 @@ const FILLED = { fontVariationSettings: "'FILL' 1" };
 /** Sortable, paged table version of the pipeline; the row menu goes through the same move flow as the board. */
 export function PipelineList({ jobOf, showJob, apps, candidates, onOpen, onMove, aiOrder = false, selected, onSelect }: Props) {
   const t = useT();
+  const [lang] = useLang();
   const label = useStageName();
   const labels = usePaginationLabels();
   const stages = useJobStages();
@@ -165,7 +167,7 @@ export function PipelineList({ jobOf, showJob, apps, candidates, onOpen, onMove,
                       {label(a.stage, job)}
                     </span>
                   </td>
-                  <td className="px-4 py-2.5 text-ink-muted">{a.source}</td>
+                  <td className="px-4 py-2.5 text-ink-muted">{sourceLabel(a.source, lang)}</td>
                   <td className="px-4 py-2.5 font-medium" title={late ? t('pipeline.overSla', { n: job.stageSla[a.stage] ?? 0 }) : undefined}>
                     {t('jobs.days', { n: daysInStage(a) })}{late ? ' ⚠' : ''}
                   </td>

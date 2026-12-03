@@ -8,7 +8,11 @@ import type { Application, Candidate, Interview, Job, OfferStatus, Recommendatio
 import { criteriaOf } from '../../domain/scorecard';
 import { userName } from '../../domain/users';
 import type { TKey } from '../../i18n/en';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { canChangeRoundResult, canSetRoundResult, roundLabel } from '../../domain/rounds';
+import { useStageMove } from '../pipeline/useStageMove';
+import { RoundChangeDialog, RoundFailDialog, RoundPassDialog, RoundResultBadge, RoundResultHistory } from './RoundResult';
+import { useShowNew } from '../../hooks';
 import { can, normalizeRole } from '../../domain/permissions';
 import { currentUser, me, useCan, useMe } from '../../store/session';
 import { useStore } from '../../store/store';
@@ -127,14 +131,51 @@ function Fact({ icon, label, children }: { icon: string; label: string; children
   );
 }
 
-function InterviewItem({ app, iv, locked, onScore, onEmail, focus = false, quiet = false }: {
-  app: Application; iv: Interview; locked: boolean; onScore: () => void; onEmail: () => void;
+/** Round actions handled by InterviewsSection: reschedule, thank-you email, and the Đạt / Không đạt result. */
+type RoundAction = 'reschedule' | 'thanks' | 'pass' | 'fail';
+
+function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = false, quiet = false }: {
+  app: Application; iv: Interview; locked: boolean; onScore: () => void; onEmail: () => void; onAction: (a: RoundAction) => void;
   /** The round the drawer was opened for: a full card with labelled facts and the scorecard call to action. */ focus?: boolean;
   /** Context only (the other rounds next to a focused one): no action buttons. */ quiet?: boolean;
 }) {
   const t = useT();
+  const [lang] = useLang();
   const perm = useCan();
   const user = useMe();
+  const job = useStore((s) => s.jobs.find((j) => j.id === app.jobId));
+  const candidate = useStore((s) => s.candidates.find((c) => c.id === app.candidateId));
+  // The job's name for the round's stage ("Phỏng vấn HR"); older rounds keep their typed name.
+  const roundName = roundLabel(iv, job, lang);
+  const resultBadge = iv.result && <RoundResultBadge result={iv.result} />;
+  // Đạt / Không đạt once the round has run or a scorecard is in; not on a closed-out card (nothing left to decide).
+  // The round tools are app-only: `?fixture=mockup` keeps the mockup's buttons.
+  const showNew = useShowNew();
+  const canResult = showNew && !iv.result && !isClosedOut(app.stage) && canSetRoundResult(user, iv);
+  // A recorded result can be corrected by whoever recorded it, or a Lead / Super Admin; not on a handed-off card.
+  const canChange = showNew && !quiet && !locked && canChangeRoundResult(user, iv);
+  const [changing, setChanging] = useState(false);
+  // After a change, a reminder when the card now disagrees with the result (nothing is moved for the user).
+  const [changeHint, setChangeHint] = useState<string | null>(null);
+  const changeButton = canChange && (
+    <button type="button" onClick={() => setChanging(true)} className={BTN_SMALL}>
+      <span aria-hidden="true" className="material-symbols-outlined text-[14px]">edit</span>{t('round.change')}
+    </button>
+  );
+  const changeExtras = (
+    <>
+      {changeHint && (
+        <p role="status" className="rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs flex items-start gap-2">
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">info</span>
+          <span className="flex-1">{changeHint}</span>
+          <button type="button" onClick={() => setChangeHint(null)} aria-label={t('round.change.dismiss')} className="shrink-0 text-amber-800/70 hover:text-amber-900 dark:text-amber-200/70">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </p>
+      )}
+      {changing && <RoundChangeDialog open app={app} iv={iv} onClose={() => setChanging(false)} onSaved={setChangeHint} />}
+    </>
+  );
   // Interviewers score only the rounds they sit on; other reviewers may score any round.
   const canScore = perm('scorecard') && (normalizeRole(user.role) !== 'Interviewer' || iv.interviewers.includes(user.id));
   const users = useStore((s) => s.users);
@@ -205,12 +246,18 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, focus = false, quiet
       <li className={`rounded-2xl border border-line dark:border-dark-line overflow-hidden ${iv.status === 'cancelled' ? 'opacity-60' : ''}`}>
         {/* Neutral header: a tinted one read as a warning and fought the scorecard button for attention. */}
         <div className="px-4 py-3 bg-gray-50 dark:bg-white/[0.03] border-b border-hairline dark:border-dark-raised flex items-center justify-between gap-2">
-          <span className="text-base font-bold text-slate-800 dark:text-white">{iv.round}</span>
-          <Pill tone={tone}>{t(`interview.status.${iv.status}`)}</Pill>
+          <span className="text-base font-bold text-slate-800 dark:text-white">{roundName}</span>
+          <span className="flex items-center gap-1.5">
+            {resultBadge}
+            {changeButton}
+            <Pill tone={tone}>{t(`interview.status.${iv.status}`)}</Pill>
+          </span>
         </div>
+        {changeHint ? <div className="px-4 pt-3">{changeExtras}</div> : changeExtras}
+        {showNew && !!iv.resultHistory?.length && <div className="px-4 pt-2"><RoundResultHistory changes={iv.resultHistory} /></div>}
         <dl className="px-4 py-4 space-y-3.5">
           <Fact icon="calendar_today" label={t('interview.when')}>
-            {interviewTime(iv.at).split(' · ')[0]}
+            {interviewTime(iv.at, lang).split(' · ')[0]}
             <span className="block text-sm font-normal text-ink-muted">{timeRange(iv.at, iv.durationMin)}{zone} · {t('interview.minutes', { n: iv.durationMin })}</span>
           </Fact>
           <Fact icon={MODE_ICON[iv.mode]} label={t('interview.where')}>
@@ -295,6 +342,17 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, focus = false, quiet
           )}
         </div>
         {actions && scoreButton && <div className="px-4 py-3 border-t border-hairline dark:border-dark-raised bg-[#fcfbfb] dark:bg-white/[0.02]">{scoreButton}</div>}
+        {actions && canResult && (
+          <div className="px-4 py-3 border-t border-hairline dark:border-dark-raised flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-ink-muted mr-auto">{t('round.result.title')}</span>
+            <button onClick={() => onAction('pass')} className={`${BTN_SMALL} !border-emerald-300 text-emerald-700 dark:text-emerald-300`}>
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">check_circle</span>{t('round.result.pass')}
+            </button>
+            <button onClick={() => onAction('fail')} className={`${BTN_SMALL} !border-red-200 text-red-600`}>
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">cancel</span>{t('round.result.fail')}
+            </button>
+          </div>
+        )}
       </li>
     );
   }
@@ -304,13 +362,21 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, focus = false, quiet
     <li className={`relative pl-6 ${iv.status === 'cancelled' ? 'opacity-60' : ''}`}>
       <span aria-hidden="true" className={`absolute left-0 top-1.5 size-3 rounded-full ring-4 ring-white dark:ring-dark-surface ${STATUS_DOT[iv.status]}`} />
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-bold text-slate-800 dark:text-white">{iv.round}</span>
+        <span className="font-bold text-slate-800 dark:text-white">{roundName}</span>
         <Pill tone={tone}>{t(`interview.status.${iv.status}`)}</Pill>
+        {resultBadge}
+        {changeButton}
       </div>
+      {changeHint ? <div className="mt-1.5">{changeExtras}</div> : changeExtras}
+      {iv.rescheduledFrom && iv.status === 'scheduled' && (
+        <div className="text-2xs text-ink-muted mt-0.5">{t('interview.reschedule.from', { time: interviewTime(iv.rescheduledFrom, lang) })}</div>
+      )}
+      {iv.result?.note && <div className="text-xs text-slate-600 dark:text-gray-300 mt-1 italic">“{iv.result.note}”</div>}
+      {showNew && <RoundResultHistory changes={iv.resultHistory} />}
       <div className="text-xs text-ink-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <span className="inline-flex items-center gap-1">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">schedule</span>
-          {interviewTime(iv.at)}{zone} · {t('interview.minutes', { n: iv.durationMin })}
+          {interviewTime(iv.at, lang)}{zone} · {t('interview.minutes', { n: iv.durationMin })}
         </span>
         <span className="inline-flex items-center gap-1 min-w-0">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{MODE_ICON[iv.mode]}</span>
@@ -337,8 +403,26 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, focus = false, quiet
               <button onClick={onEmail} className={BTN_SMALL}>
                 <span className="material-symbols-outlined text-[14px]">mail</span>{t('interview.sendInvite')}
               </button>
+              {showNew && <button onClick={() => onAction('reschedule')} className={BTN_SMALL}>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">edit_calendar</span>{t('interview.reschedule')}
+              </button>}
               <button onClick={cancel} className={BTN_SMALL}>
                 <span className="material-symbols-outlined text-[14px]">event_busy</span>{t('interview.cancel')}
+              </button>
+            </>
+          )}
+          {showNew && iv.status === 'done' && perm('email.send') && !!candidate?.email?.trim() && (
+            <button onClick={() => onAction('thanks')} className={BTN_SMALL}>
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">volunteer_activism</span>{t('interview.thanks')}
+            </button>
+          )}
+          {canResult && (
+            <>
+              <button onClick={() => onAction('pass')} className={`${BTN_SMALL} !border-emerald-300 text-emerald-700 dark:text-emerald-300`}>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">check_circle</span>{t('round.result.pass')}
+              </button>
+              <button onClick={() => onAction('fail')} className={`${BTN_SMALL} !border-red-200 text-red-600`}>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">cancel</span>{t('round.result.fail')}
               </button>
             </>
           )}
@@ -354,6 +438,22 @@ export function InterviewsSection({ app, candidate, focusId }: Ctx & { focusId?:
   const [scheduling, setScheduling] = useState(false);
   const [scoring, setScoring] = useState<Interview | null>(null);
   const [mailing, setMailing] = useState<Interview | null>(null);
+  const [rescheduling, setRescheduling] = useState<Interview | null>(null);
+  const [thanking, setThanking] = useState<Interview | null>(null);
+  const [passing, setPassing] = useState<Interview | null>(null);
+  const [failing, setFailing] = useState<Interview | null>(null);
+  const stageMove = useStageMove();
+  const act = (iv: Interview) => (a: RoundAction) => {
+    if (a === 'reschedule') setRescheduling(iv);
+    else if (a === 'thanks') setThanking(iv);
+    else if (a === 'pass') setPassing(iv);
+    // Không đạt goes through the usual reject flow (category required, rejection email offered); the result is
+    // recorded only once the rejection is confirmed. An already rejected card just gets the result.
+    else if (isClosedOut(app.stage)) useStore.getState().setRoundResult(app.id, iv.id, 'fail', me());
+    // Otherwise the user picks: reject (the usual reject flow; the result is recorded once the rejection is confirmed)
+    // or only record Không đạt and keep the candidate as a backup.
+    else setFailing(iv);
+  };
   const locked = isLocked(app);
   const all = [...(app.interviews ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   const focused = focusId ? all.find((iv) => iv.id === focusId) : undefined;
@@ -365,19 +465,38 @@ export function InterviewsSection({ app, candidate, focusId }: Ctx & { focusId?:
     {mailing && candidate && (
       <EmailComposer open candidateId={candidate.id} applicationId={app.id} templateId={TEMPLATE.interview} interview={mailing} onClose={() => setMailing(null)} />
     )}
+    {rescheduling && (
+      <InterviewDialog open app={app} interview={rescheduling} candidateName={candidate?.name ?? ''} hasEmail={!!candidate?.email?.trim()} onClose={() => setRescheduling(null)} />
+    )}
+    {thanking && candidate && (
+      <EmailComposer open candidateId={candidate.id} applicationId={app.id} templateId={TEMPLATE.thanks} interview={thanking} onClose={() => setThanking(null)} />
+    )}
+    {passing && (
+      <RoundPassDialog open app={app} iv={passing} candidateEmail={candidate?.email} onClose={() => setPassing(null)} />
+    )}
+    {failing && (
+      <RoundFailDialog
+        open
+        app={app}
+        iv={failing}
+        onClose={() => setFailing(null)}
+        onReject={() => stageMove.moveMany([app.id], 'rejected', () => useStore.getState().setRoundResult(app.id, failing.id, 'fail', me()))}
+      />
+    )}
+    {stageMove.dialog}
   </>);
   if (focused) {
     return (
       <>
         <DrawerSection icon="event" title={t('interview.thisOne')}>
-          <ul><InterviewItem focus app={app} iv={focused} locked={locked} onScore={() => setScoring(focused)} onEmail={() => setMailing(focused)} /></ul>
+          <ul><InterviewItem focus app={app} iv={focused} locked={locked} onScore={() => setScoring(focused)} onEmail={() => setMailing(focused)} onAction={act(focused)} /></ul>
           {dialogs}
         </DrawerSection>
         {list.length > 0 && (
           <DrawerSection icon="history" title={t('interview.otherRounds')} count={list.length} hint={t('interview.otherRoundsHint')}>
             <ul className="relative space-y-5 before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-100 dark:before:bg-dark-raised">
               {list.map((iv) => (
-                <InterviewItem key={iv.id} quiet app={app} iv={iv} locked={locked} onScore={() => setScoring(iv)} onEmail={() => setMailing(iv)} />
+                <InterviewItem key={iv.id} quiet app={app} iv={iv} locked={locked} onScore={() => setScoring(iv)} onEmail={() => setMailing(iv)} onAction={act(iv)} />
               ))}
             </ul>
           </DrawerSection>
@@ -401,7 +520,8 @@ export function InterviewsSection({ app, candidate, focusId }: Ctx & { focusId?:
       ) : (
         <ul className="relative space-y-5 before:absolute before:left-[5px] before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-100 dark:before:bg-dark-raised">
           {list.map((iv) => (
-            <InterviewItem key={iv.id} app={app} iv={iv} locked={locked} onScore={() => setScoring(iv)} onEmail={() => setMailing(iv)} />
+            <InterviewItem key={iv.id} app={app} iv={iv} locked={locked} onScore={() => setScoring(iv)} onEmail={() => setMailing(iv)} onAction={act(iv)} />
+
           ))}
         </ul>
       )}
@@ -431,7 +551,9 @@ export function OfferSection({ app, candidate }: Ctx) {
   const final = offerFinal(app);
   // An accepted offer whose candidate left Hired (backed out) is open again: edit, re-send or record the decline.
   const reopened = offer?.status === 'accepted' && !final;
-  const canRespond = !!offer && (offer.status === 'sent' || offer.status === 'draft' || reopened);
+  // A draft is not with the candidate yet: Accepted / Declined wait until it is sent. The exception is a candidate
+  // with no email, whose offer goes out by phone or in person (see offer.noEmailHint), so the answer is recorded here.
+  const canRespond = !!offer && (offer.status === 'sent' || (offer.status === 'draft' && noEmail) || reopened);
 
   const accept = () => {
     setConfirming(false);
@@ -481,6 +603,9 @@ export function OfferSection({ app, candidate }: Ctx) {
           )}
           {!locked && reopened && (
             <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.reopened')}</p>
+          )}
+          {!locked && !final && !noEmail && offer.status === 'draft' && (
+            <p className="mt-2 text-xs text-ink-muted">{t('offer.sendFirst')}</p>
           )}
           {!locked && !final && noEmail && offer.status === 'draft' && (
             <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.noEmailHint')}</p>
@@ -585,11 +710,10 @@ export function EmailsSection({ app }: { app: Application }) {
                   <span className="block font-semibold truncate">{e.subject}</span>
                   <span className="block text-xs text-ink-muted">
                     {fullDate(e.at)} · {userName(users, e.by)}
-                    {e.auto && (
-                      <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-px rounded-full bg-gray-100 dark:bg-white/10 text-2xs font-semibold text-ink-muted align-middle">
-                        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">smart_toy</span>{t('email.auto')}
-                      </span>
-                    )}
+                    {/* Sent by the system on its own (automatic stage email, careers reply) or by the person named (manual). */}
+                    <span className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-px rounded-full bg-gray-100 dark:bg-white/10 text-2xs font-semibold text-ink-muted align-middle">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[12px]">{e.auto ? 'smart_toy' : 'person'}</span>{t(e.auto ? 'email.auto' : 'email.manual')}
+                    </span>
                   </span>
                 </span>
               </button>

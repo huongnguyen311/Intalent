@@ -59,6 +59,14 @@ html:not([data-fixture]) :is(input:not([type="checkbox"], [type="radio"], [type=
   border-radius: 8px;
 }
 
+/*
+ * Checkboxes are square. The mockup CSS (public/assets/app.css) gives every checkbox a 9999px radius, which
+ * made multi-select checkboxes look like radio buttons (single choice). Radios keep their circle.
+ */
+html:not([data-fixture]) input[type="checkbox"] {
+  border-radius: 4px;
+}
+
 /* --- Surfaces --------------------------------------------------------------------------------------------- */
 html:not([data-fixture]) :is(.rounded-2xl, .rounded-\[16px\], .rounded-\[24px\]):not(button, a, [role="button"], input, select, textarea) {
   border-radius: 12px;

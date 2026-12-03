@@ -17,6 +17,14 @@ describe('routes', () => {
     expect(screen.getByRole('complementary')).toBeInTheDocument();
   });
 
+  it('the staff layout starts with a skip link that focuses the main content', () => {
+    at('/jobs');
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(skip).toHaveAttribute('href', '#main-content');
+    skip.click();
+    expect(document.activeElement).toBe(document.getElementById('main-content'));
+  });
+
   it('renders public careers and login without the app layout', () => {
     for (const p of ['/careers', '/careers/j1', '/careers/j1/apply', '/careers/applied', '/login']) {
       const { unmount } = at(p);

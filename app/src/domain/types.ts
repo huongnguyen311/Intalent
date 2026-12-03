@@ -213,9 +213,35 @@ export interface Scorecard {
   note?: string;
 }
 
+/** HR's verdict on one interview round (Đạt / Không đạt), separate from each interviewer's recommendation. */
+export interface RoundResult {
+  outcome: 'pass' | 'fail';
+  by: string;
+  at: string;
+  note?: string;
+}
+
+/** One correction of a round's result: what it was, what it became (absent = cleared), who changed it and why. */
+export interface RoundResultChange {
+  from?: 'pass' | 'fail';
+  outcome?: 'pass' | 'fail';
+  by: string;
+  at: string;
+  reason: string;
+}
+
 export interface Interview {
   id: string;
+  /** Display name of the round (the job's label for `stage`, or free text "Khác…"); kept for older records. */
   round: string;
+  /** The pipeline stage this round belongs to (e.g. 'interview' = "Phỏng vấn HR"); absent on older / free-text rounds. */
+  stage?: Stage;
+  /** Pass / fail decided once the round is done or has a scorecard. */
+  result?: RoundResult;
+  /** Corrections of `result`, oldest first (kept short); absent on rounds whose result was never changed. */
+  resultHistory?: RoundResultChange[];
+  /** Start time before the last reschedule (YYYY-MM-DDTHH:mm), shown as "moved from". */
+  rescheduledFrom?: string;
   /** Local start time, ISO without zone (YYYY-MM-DDTHH:mm), in `timeZone`. */
   at: string;
   /** IANA zone of whoever scheduled it (e.g. Asia/Ho_Chi_Minh); absent on older records. */
@@ -230,7 +256,7 @@ export interface Interview {
   createdBy: string;
 }
 
-export type InterviewInput = Pick<Interview, 'round' | 'at' | 'durationMin' | 'mode' | 'place' | 'interviewers'> & Pick<Partial<Interview>, 'timeZone'>;
+export type InterviewInput = Pick<Interview, 'round' | 'at' | 'durationMin' | 'mode' | 'place' | 'interviewers'> & Pick<Partial<Interview>, 'timeZone' | 'stage'>;
 
 export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'declined';
 
@@ -351,6 +377,8 @@ export const WORKPLACES: Workplace[] = ['onsite', 'hybrid', 'remote'];
 export interface JobQuestion {
   id: string;
   label: string;
+  /** Optional Vietnamese wording, shown on the careers site in Vietnamese (falls back to `label`). */
+  labelVi?: string;
   type: 'text' | 'yesno';
   required: boolean;
 }
@@ -419,8 +447,22 @@ export interface Job {
   pipeline?: Stage[];
   /** Column names this job uses instead of the standard labels (required for custom columns). */
   stageNames?: Partial<Record<Stage, string>>;
+  /** Email sent to the candidate on entering a stage; a missing stage uses the default (see stageEmail), template '' = none. */
+  stageEmails?: Partial<Record<Stage, StageEmail>>;
   /** Stage automation rules, checked in order; the first match moves the card. */
   automations?: AutomationRule[];
+  /**
+   * HR changed this job's pipeline setup on purpose (Pipeline settings saved with a change, or the InApps process put
+   * on it). Cleared when the job takes the workspace default again. Absent (older saves, new jobs) = not customized.
+   */
+  pipelineCustomized?: boolean;
+}
+
+/** Per-stage email: `ask` offers the email unticked on a stage move, `auto` offers it ticked (sent unless HR unticks). */
+export interface StageEmail {
+  /** Email template id; '' turns the email off for this stage. */
+  template: string;
+  mode: 'ask' | 'auto';
 }
 
 export type RejectCode = 'skills' | 'experience' | 'salary' | 'culture' | 'english' | 'no_response' | 'filled' | 'other';
@@ -504,6 +546,9 @@ export type ActivityType =
   | 'email_sent'
   | 'interview_scheduled'
   | 'interview_cancelled'
+  | 'interview_rescheduled'
+  | 'round_result'
+  | 'round_result_changed'
   | 'scorecard_submitted'
   | 'offer_updated'
   | 'handed_off'
@@ -630,7 +675,13 @@ export interface Prompt {
   id: string;
   name: string;
   description: string;
+  /** Body; for email templates this is the English version. */
   text: string;
+  /** Email templates only: English subject (may use `{{vars}}`); older saves lack it and fall back to `name`. */
+  subject?: string;
+  /** Email templates only: Vietnamese subject and body (older saves lack them; backfilled from the seed on load). */
+  subjectVi?: string;
+  textVi?: string;
   updatedAt: string;
 }
 
@@ -740,7 +791,8 @@ export interface MatchRow {
   /** Reason, when the candidate is flagged Do-not-hire. */
   doNotHire?: string;
   /** Latest open application on a job built from this JD. */
-  pipeline?: { jobTitle: string; stage: Stage };
+  /** stageNames: that job's own column names (Job.stageNames), so the chip reads like its board. */
+  pipeline?: { jobTitle: string; stage: Stage; jobId?: string; stageNames?: Partial<Record<Stage, string>> };
 }
 
 export interface DemoMeta {
@@ -766,6 +818,10 @@ export interface DemoState {
   company?: import('./company').CompanySettings;
   /** Fixture-only overrides; undefined for the regular seed. */
   meta?: DemoMeta;
+  /** One-time demo-data backfills already run on this save (see store/backfills); absent in older saves. */
+  backfills?: string[];
+  /** Workspace default pipeline new jobs start from (see domain/defaultPipeline); absent in older saves. */
+  defaultPipeline?: import('./defaultPipeline').PipelineSetup;
 }
 
 /** Fields an edit may change; identity, creation time and pool membership are fixed. */

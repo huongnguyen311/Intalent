@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
+import { DateHint } from '../../components/DateHint';
 import { Avatar, toneFor } from '../../components/Avatar';
 import { downloadCsv } from '../../components/download';
 import { MenuItem, Popover } from '../../components/Popover';
@@ -10,10 +11,14 @@ import { isFixtureMode, MOCKUP_AVATAR_TONES } from '../../data/fixtureMockup';
 import { toCsv } from '../../domain/csv';
 import {
   activeApplicationsByCandidate,
+  ADDED_PRESETS,
+  addedPresetRange,
   bestAiScores,
   CANDIDATE_SORTS,
   filterCandidates,
   isQueryActive,
+  localDay,
+  matchingAddedPreset,
   PAGE_SIZE,
   poolStateFromParams,
   poolStateToParams,
@@ -21,13 +26,14 @@ import {
   type CandidateQuery,
   type CandidateSort,
 } from '../../domain/filters';
-import { shortDate } from '../../domain/hiring';
 import { cvFreshness, GAPS, lastCvAt, matchesGap } from '../../domain/poolQuality';
+import { poolCsvFileName, poolCsvRows } from '../../domain/poolExport';
 import { estimateYears } from '../../domain/scoring';
 import type { Candidate } from '../../domain/types';
 import { assignableUsers, userName } from '../../domain/users';
 import { useShowNew } from '../../hooks';
-import { useT, type TKey } from '../../i18n/i18n';
+import { formatDate } from '../../i18n/dates';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { me, useCan, useMe } from '../../store/session';
 import { contactAccess } from '../../domain/permissions';
 import { useStore } from '../../store/store';
@@ -43,6 +49,11 @@ const TD = 'px-6 py-4 whitespace-nowrap ';
 /** The table is wider than a 1440px screen: keep the row menu (Add to pipeline, Edit…) in view without scrolling sideways. */
 const STICKY_HEAD = 'sticky right-0 bg-background-light dark:bg-dark-surface shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]';
 const STICKY_CELL = 'sticky right-0 bg-white dark:bg-dark-surface group-hover:bg-gray-50 dark:group-hover:bg-dark-raised shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]';
+/** App mode: the checkbox and name stay pinned on the left while a narrow screen scrolls the table sideways. */
+const PIN_CHECK_HEAD = 'sticky left-0 z-[1] w-12 min-w-[48px] bg-background-light dark:bg-dark-surface';
+const PIN_CHECK_CELL = 'sticky left-0 z-[1] w-12 min-w-[48px] bg-white dark:bg-dark-surface group-hover:bg-gray-50 dark:group-hover:bg-dark-raised';
+const PIN_NAME_HEAD = 'sticky left-12 z-[1] bg-background-light dark:bg-dark-surface shadow-[8px_0_8px_-8px_rgba(0,0,0,0.12)]';
+const PIN_NAME_CELL = 'sticky left-12 z-[1] bg-white dark:bg-dark-surface group-hover:bg-gray-50 dark:group-hover:bg-dark-raised shadow-[8px_0_8px_-8px_rgba(0,0,0,0.12)]';
 const CHIP = 'px-2 py-0.5 text-xs font-medium bg-gray-100 dark:bg-dark-raised text-ink dark:text-[#e6dddb] rounded border border-line dark:border-dark-line';
 const TAG = 'px-1.5 py-px text-2xs font-semibold rounded bg-primary/10 text-primary';
 const BADGE = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs';
@@ -77,11 +88,15 @@ function splitSkills(skills: string[], budget = SKILL_CHAR_BUDGET): { shown: str
   return { shown: skills.slice(0, n), hidden: skills.length - n };
 }
 
-function FilterButton({ icon, label, wide, open, on, onClick }: { icon: string; label: string; wide?: boolean; open?: boolean; on?: boolean; onClick: () => void }) {
+function FilterButton({ icon, label, wide, compact, open, on, onClick }: {
+  icon: string; label: string; wide?: boolean; open?: boolean; on?: boolean; onClick: () => void;
+  /** Desktop below 2xl: icon only (label kept for screen readers and as the tooltip), so the bar fits one line. */
+  compact?: boolean;
+}) {
   return (
-    <button onClick={onClick} aria-expanded={open} className={`${FILTER_BTN}${on ? FILTER_ON : ''}`}>
-      <span className="material-symbols-outlined text-[18px] text-ink-muted">{icon}</span>
-      {wide ? <span className="max-w-[150px] truncate">{label}</span> : <span>{label}</span>}
+    <button onClick={onClick} aria-expanded={open} title={compact ? label : undefined} className={`${FILTER_BTN}${on ? FILTER_ON : ''}`}>
+      <span aria-hidden={compact || undefined} className="material-symbols-outlined text-[18px] text-ink-muted">{icon}</span>
+      {wide ? <span className="max-w-[150px] truncate">{label}</span> : <span className={compact ? 'md:max-2xl:sr-only' : undefined}>{label}</span>}
       <span className={`material-symbols-outlined text-[18px] text-ink-muted${wide ? ' ml-auto' : ''}`}>expand_more</span>
     </button>
   );
@@ -89,8 +104,8 @@ function FilterButton({ icon, label, wide, open, on, onClick }: { icon: string; 
 
 type Option = { value: string; label: string };
 
-function FilterMenu({ icon, label, wide, options, value, onChange, anyLabel, testId, highlight }: {
-  icon: string; label: string; wide?: boolean; options: Option[]; value: string; onChange: (v: string) => void;
+function FilterMenu({ icon, label, wide, compact, options, value, onChange, anyLabel, testId, highlight }: {
+  icon: string; label: string; wide?: boolean; compact?: boolean; options: Option[]; value: string; onChange: (v: string) => void;
   anyLabel: string; testId?: string; highlight?: boolean;
 }) {
   const current = options.find((o) => o.value === value);
@@ -98,7 +113,7 @@ function FilterMenu({ icon, label, wide, options, value, onChange, anyLabel, tes
     <Popover
       trigger={({ open, toggle }) => (
         <div data-testid={testId}>
-          <FilterButton icon={icon} label={current?.label ?? label} wide={wide} open={open} on={highlight && !!current} onClick={toggle} />
+          <FilterButton icon={icon} label={current?.label ?? label} wide={wide} compact={compact} open={open} on={highlight && !!current} onClick={toggle} />
         </div>
       )}
     >
@@ -196,6 +211,81 @@ function MoreFilters({ fields, anyLabel }: { fields: MoreField[]; anyLabel: stri
   );
 }
 
+/**
+ * "Added to pool" date range for weekly / monthly CV reports: presets (this week from Monday, this month, last month)
+ * or a custom from-to pair of local days, both included.
+ */
+function AddedDateFilter({ from, to, now, onChange }: {
+  from?: string; to?: string; now: Date; onChange: (from: string | undefined, to: string | undefined) => void;
+}) {
+  const t = useT();
+  const [lang] = useLang();
+  // Chrome partly follows the input's lang for the date format; the rest follow the browser locale.
+  const inputLang = lang === 'vi' ? 'vi-VN' : 'en-GB';
+  const preset = matchingAddedPreset(from, to, now);
+  const on = !!(from || to);
+  // Same day format as the rest of the app ("Nov 15, 2026" / 15/11/2026).
+  const day = (iso: string) => formatDate(iso, lang);
+  const label = preset
+    ? t(`candidates.added.preset.${preset}` as TKey)
+    : from && to
+      ? `${day(from)} – ${day(to)}`
+      : from
+        ? t('candidates.added.since', { date: day(from) })
+        : to
+          ? t('candidates.added.until', { date: day(to) })
+          : t('candidates.added.filter');
+  return (
+    <Popover
+      trigger={({ open, toggle }) => (
+        <div data-testid="pool-filter-added" title={t('candidates.added.hint')}>
+          <FilterButton icon="event" label={label} open={open} on={on} onClick={toggle} />
+        </div>
+      )}
+    >
+      {(close) => (
+        <div className="w-64">
+          <MenuItem active={!on} onClick={() => { onChange(undefined, undefined); close(); }}>{t('candidates.added.any')}</MenuItem>
+          {ADDED_PRESETS.map((p) => (
+            <MenuItem key={p} active={preset === p} onClick={() => { const r = addedPresetRange(p, now); onChange(r.from, r.to); close(); }}>
+              {t(`candidates.added.preset.${p}` as TKey)}
+            </MenuItem>
+          ))}
+          <div className="border-t border-line dark:border-dark-line p-3 space-y-2">
+            <div className="text-xs font-semibold text-ink-muted">{t('candidates.added.custom')}</div>
+            <label className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+              {t('candidates.added.from')}
+              <input
+                type="date"
+                lang={inputLang}
+                data-testid="pool-added-from"
+                className={`${SELECT} w-36`}
+                value={from ?? ''}
+                max={to || undefined}
+                onChange={(e) => onChange(e.target.value || undefined, to)}
+              />
+            </label>
+            <div className="text-right -mt-1"><DateHint value={from} /></div>
+            <label className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+              {t('candidates.added.to')}
+              <input
+                type="date"
+                lang={inputLang}
+                data-testid="pool-added-to"
+                className={`${SELECT} w-36`}
+                value={to ?? ''}
+                min={from || undefined}
+                onChange={(e) => onChange(from, e.target.value || undefined)}
+              />
+            </label>
+            <div className="text-right -mt-1"><DateHint value={to} /></div>
+          </div>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
 /** "Add candidate": upload a CV (the usual path), enter a profile by hand, or keep a contact note. */
 function AddCandidateMenu({ onUpload, onManual, onNote }: { onUpload: () => void; onManual: () => void; onNote: () => void }) {
   const t = useT();
@@ -216,11 +306,12 @@ function AddCandidateMenu({ onUpload, onManual, onNote }: { onUpload: () => void
           onClick={toggle}
           aria-expanded={open}
           aria-haspopup="menu"
-          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm transition-colors whitespace-nowrap"
+          className="flex items-center gap-2 px-2.5 sm:px-4 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg shadow-sm transition-colors whitespace-nowrap"
         >
-          <span className="material-symbols-outlined text-[20px]">add</span>
-          {t('candidates.add')}
-          <span className="material-symbols-outlined text-[18px]">expand_more</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
+          {/* Phones: icon only (the name stays for screen readers), so the button never runs past the screen edge. */}
+          <span className="sr-only sm:not-sr-only">{t('candidates.add')}</span>
+          <span aria-hidden="true" className="hidden sm:inline material-symbols-outlined text-[18px]">expand_more</span>
         </button>
       )}
     >
@@ -273,6 +364,9 @@ function BulkTag({ tags, onApply }: { tags: string[]; onApply: (tag: string) => 
   );
 }
 
+/** App mode: English is the column to drop below 2xl (it stays in More filters and on the profile), so a 1440px screen fits the table. */
+const HIDE_NARROW = 'hidden 2xl:table-cell';
+
 const distinct = (vals: (string | undefined)[]) => [...new Set(vals.filter((v): v is string => !!v))];
 
 export function CandidatePoolPage() {
@@ -297,6 +391,12 @@ export function CandidatePoolPage() {
 
   // Filters, sort and page live in the URL: Back from a profile (or a shared link) restores the same view.
   const { q, sort, page } = useMemo(() => poolStateFromParams(params), [params]);
+  // A shared link with a reversed range (from after to) is rewritten in order, matching the label and the filter.
+  useEffect(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    if (from && to && from > to) setParams(poolStateToParams({ q, sort, page }, params), { replace: true });
+  }, [params, q, sort, page, setParams]);
   const write = (next: { q?: CandidateQuery; sort?: CandidateSort; page?: number }) =>
     setParams(poolStateToParams({ q: next.q ?? q, sort: next.sort ?? sort, page: next.page ?? 1 }, params), { replace: true });
   const patch = (p: Partial<CandidateQuery>) => write({ q: { ...q, ...p } });
@@ -311,6 +411,12 @@ export function CandidatePoolPage() {
   const onAddToPipeline = setPipelineIds;
   /** Manual add / contact note form; null while closed. */
   const [intake, setIntake] = useState<'pool' | 'note' | null>(null);
+  /** Phones: the filter panel under the search row is collapsed until "Filters" is tapped. */
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Filters set besides the search text (a date range or a gap with its period counts once).
+  const activeFilterCount = Object.entries(q).filter(
+    ([k, v]) => k !== 'text' && k !== 'since' && !(k === 'addedTo' && q.addedFrom) && (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== ''),
+  ).length;
 
   const active = useMemo(() => activeApplicationsByCandidate(applications), [applications]);
   const now = useMemo(() => new Date(), []);
@@ -385,10 +491,20 @@ export function CandidatePoolPage() {
     </button>
   );
 
-  const sortOptions: Option[] = CANDIDATE_SORTS.filter((k) => showNew || (k !== 'updated' && k !== 'aiScore')).map((k) => ({
+  const sortOptions: Option[] = CANDIDATE_SORTS.filter((k) => showNew || (k !== 'updated' && k !== 'aiScore' && k !== 'oldest')).map((k) => ({
     value: k,
     label: t(`candidates.sort.${k}` as TKey),
   }));
+
+  /** The local day in the app's date format ("Nov 30, 2026" / 30/11/2026), like dates elsewhere in the app. */
+  const dayLabel = (iso: string) => formatDate(localDay(iso));
+  const addedSorted = sort === 'newest' || sort === 'oldest';
+  const sortByAdded = () => write({ sort: sort === 'newest' ? 'oldest' : 'newest' });
+  const countLabel = !filtersActive
+    ? t('candidates.count.all', { n: total })
+    : total === 1
+      ? t('candidates.count.matchOne')
+      : t('candidates.count.match', { n: total });
 
   const bulkTag = (tag: string) => {
     const store = useStore.getState();
@@ -400,24 +516,13 @@ export function CandidatePoolPage() {
     const moved = selectedCandidates.filter((c) => store.transferOwner(c.id, to, me()).ok).length;
     toast(t('candidates.bulk.ownerChanged', { count: moved, name: userName(users, to) }));
   };
-  const bulkExport = () => {
+  /** Everything the current filters match (date range included), less anonymized records, which are never exported. */
+  const exportable = filtered.filter((c) => !c.anonymizedAt);
+  const bulkExport = (list: Candidate[] = selectedCandidates) => {
     // Exporting contact data in bulk is the biggest leak path: Super Admin / Lead only, and logged.
     const withPii = piiUnlocked && can('pii.export');
-    const rowsOut = selectedCandidates.map((c) => ({
-      Name: c.name,
-      Title: c.title,
-      ...(withPii ? { Email: c.email, Phone: c.phone } : {}),
-      Seniority: c.seniority,
-      English: c.english,
-      Skills: c.skills.join('; '),
-      Location: c.location ?? '',
-      'Open to work': c.openToWork ? 'Yes' : 'No',
-      'CV owner': userName(users, c.cvOwner),
-      Tags: c.tags.join('; '),
-      'CV updated': shortDate(lastCvAt(c)),
-      Pipeline: (active.get(c.id) ?? []).map((a) => jobs.find((j) => j.id === a.jobId)?.title ?? a.jobId).join('; '),
-    }));
-    downloadCsv('ung-vien.csv', toCsv(rowsOut));
+    const rowsOut = poolCsvRows(list, { withPii, users, jobs, active, t });
+    downloadCsv(poolCsvFileName(q.addedFrom, q.addedTo), toCsv(rowsOut));
     if (withPii) useStore.getState().logContactExport(rowsOut.length, me());
     const key = withPii ? 'candidates.bulk.exported' : piiUnlocked ? 'candidates.bulk.exportedNoPiiRole' : 'candidates.bulk.exportedNoPii';
     toast(t(key, { count: rowsOut.length }));
@@ -428,28 +533,48 @@ export function CandidatePoolPage() {
       <div className="flex flex-col h-full bg-background-light dark:bg-dark-canvas overflow-hidden">
         {showNew && <PendingReviewBar />}
         {showNew ? (
-          // One line: search, the primary filters (skills, CV owner, pipeline) + More filters, then sort and Add Candidate.
+          // Desktop: one line (search, skills, CV owner, added date, More filters, sort, Add Candidate). Phones: search,
+          // a single "Filters (n)" toggle and Add Candidate; the filters open below on demand.
           <div className="relative bg-white dark:bg-dark-surface border-b border-line dark:border-dark-raised px-4 md:px-8 py-3 z-20 shadow-soft">
-            <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
-              <div className="relative flex-1 min-w-[200px] max-w-md group">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-0 md:min-w-[230px] md:max-w-sm group">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted group-focus-within:text-primary transition-colors">
                   <span className="material-symbols-outlined text-[20px]">search</span>
                 </span>
                 <input
                   className="w-full pl-10 pr-4 py-2 bg-background-light dark:bg-dark-surface border border-transparent focus:bg-white dark:focus:bg-dark-surface border-line dark:border-dark-line focus:border-primary focus:ring-0 rounded-lg text-sm text-ink dark:text-white transition-all placeholder-ink-muted"
-                  placeholder={t('candidates.search')}
+                  placeholder={t('candidates.searchShort')}
+                  aria-label={t('candidates.search')}
+                  title={t('candidates.search')}
                   type="text"
                   value={q.text ?? ''}
                   onChange={(e) => patch({ text: e.target.value })}
                 />
               </div>
+              <button
+                type="button"
+                data-testid="pool-filters-toggle"
+                onClick={() => setFiltersOpen((o) => !o)}
+                aria-expanded={filtersOpen}
+                aria-controls="pool-filter-panel"
+                className={`md:hidden ${FILTER_BTN}${activeFilterCount ? FILTER_ON : ''}`}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted">tune</span>
+                {activeFilterCount ? t('candidates.filter.mobileCount', { n: activeFilterCount }) : t('candidates.filter.mobile')}
+              </button>
+              {/* Phones: a full-width panel under the search row, hidden until "Filters" is tapped. Desktop: the
+                  controls join the row itself (display: contents). */}
+              <div
+                id="pool-filter-panel"
+                className={`${filtersOpen ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center gap-2 md:contents`}
+              >
               {/* Primary filters stay visible; the rest sit behind "More filters". */}
-              <div className="relative w-52 shrink-0 group">
+              <div className="relative w-full sm:w-36 shrink-0 group">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted material-symbols-outlined text-[18px] pointer-events-none group-focus-within:text-primary">category</span>
                 <input
                   data-testid="pool-filter-stack"
                   className={`w-full pl-9 pr-3 py-2 bg-white dark:bg-dark-surface border rounded-lg text-sm text-ink dark:text-white placeholder-ink-muted focus:border-primary focus:ring-0 ${q.stack ? 'border-primary/60' : 'border-line dark:border-dark-line'}`}
-                  placeholder={t('candidates.filter.stack')}
+                  placeholder={t('candidates.filter.stackShort')}
                   aria-label={t('candidates.filter.stack')}
                   title={t('candidates.filter.stackHint')}
                   type="text"
@@ -457,20 +582,16 @@ export function CandidatePoolPage() {
                   onChange={(e) => patch({ stack: e.target.value })}
                 />
               </div>
-              <FilterMenu icon="person" label={t('candidates.filter.owner')} options={opt(owners, (v) => userName(users, v))} value={q.owner ?? ''} onChange={(v) => patch({ owner: v })} anyLabel={any} testId="candidates-cvowner-filter" highlight />
-              <FilterMenu
-                icon="view_kanban"
-                label={t('candidates.filter.pipeline')}
-                options={[{ value: '1', label: t('candidates.filter.inPipeline') }, { value: '0', label: t('candidates.filter.notInPipeline') }]}
-                value={flag(q.inPipeline)}
-                onChange={(v) => patch({ inPipeline: unflag(v) })}
-                anyLabel={any}
-                highlight
-                testId="pool-filter-pipeline"
-              />
+              <FilterMenu icon="person" label={t('candidates.filter.owner')} options={opt(owners, (v) => userName(users, v))} value={q.owner ?? ''} onChange={(v) => patch({ owner: v })} anyLabel={any} testId="candidates-cvowner-filter" highlight wide />
+              <AddedDateFilter from={q.addedFrom} to={q.addedTo} now={now} onChange={(addedFrom, addedTo) => patch({ addedFrom, addedTo })} />
               <MoreFilters
                 anyLabel={any}
                 fields={[
+                  {
+                    kind: 'select', key: 'pipeline', icon: 'view_kanban', label: t('candidates.filter.pipeline'),
+                    options: [{ value: '1', label: t('candidates.filter.inPipeline') }, { value: '0', label: t('candidates.filter.notInPipeline') }],
+                    value: flag(q.inPipeline), onChange: (v) => patch({ inPipeline: unflag(v) }),
+                  },
                   { kind: 'multi', key: 'seniority', icon: 'workspace_premium', label: t('candidates.filter.seniority'), options: opt(seniorities), values: q.seniorities ?? [], onChange: (v) => patch({ seniorities: v }) },
                   { kind: 'select', key: 'english', icon: 'translate', label: t('candidates.filter.english'), options: opt(englishLevels), value: q.english ?? '', onChange: (v) => patch({ english: v }) },
                   {
@@ -498,9 +619,9 @@ export function CandidatePoolPage() {
                   {t('candidates.filter.clear')}
                 </button>
               )}
-              <div className="ml-auto pl-2 shrink-0 flex items-center gap-2">
-                <div data-testid="pool-sort">
+              <div data-testid="pool-sort" className="md:ml-auto shrink-0">
                   <FilterMenu
+                    compact
                     icon="sort"
                     label={t('candidates.filter.sort')}
                     options={sortOptions.filter((o) => o.value !== 'newest')}
@@ -508,7 +629,9 @@ export function CandidatePoolPage() {
                     onChange={(v) => write({ sort: (v || 'newest') as CandidateSort })}
                     anyLabel={t('candidates.sort.dateAdded')}
                   />
-                </div>
+              </div>
+              </div>
+              <div className="shrink-0">
                 <AddCandidateMenu
                   onUpload={() => navigate({ pathname: '/upload', search: fixtureSearch })}
                   onManual={() => setIntake('pool')}
@@ -611,6 +734,20 @@ export function CandidatePoolPage() {
         )}
 
         <div className={`flex-1 bg-background-light dark:bg-dark-canvas p-4 ${showNew ? 'md:p-8' : 'md:p-6'}`}>
+          {showNew && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div data-testid="pool-result-count" aria-live="polite" className="text-sm font-medium text-ink-muted">
+                {countLabel}
+              </div>
+              {/* With filters on (date range included), export the whole filtered list, not just the ticked rows. */}
+              {filtersActive && exportable.length > 0 && (
+                <button data-testid="pool-export-filtered" onClick={() => bulkExport(exportable)} className={`${BULK_BTN} flex items-center gap-1.5 bg-white dark:bg-dark-surface`}>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">download</span>
+                  {t('candidates.bulk.exportFiltered', { n: exportable.length })}
+                </button>
+              )}
+            </div>
+          )}
           {showNew && selected.size > 0 && (
             <div className="mb-4 flex flex-wrap items-center gap-3 px-4 py-3 bg-white dark:bg-dark-surface border border-primary/40 rounded-xl shadow-sm">
               <span className="text-sm font-medium text-ink dark:text-white">{t('candidates.bulk.selected', { count: selected.size })}</span>
@@ -630,7 +767,7 @@ export function CandidatePoolPage() {
                   }
                 </Popover>
               )}
-              <button onClick={bulkExport} className={BULK_BTN}>{t('candidates.bulk.export')}</button>
+              <button onClick={() => bulkExport()} className={BULK_BTN}>{t('candidates.bulk.export')}</button>
               <button onClick={() => setSelected(new Set())} className="text-sm font-medium text-ink-muted hover:text-primary transition-colors">
                 {t('candidates.bulk.clear')}
               </button>
@@ -641,22 +778,39 @@ export function CandidatePoolPage() {
               <table className="w-full text-left border-collapse">
                 <thead className="bg-background-light dark:bg-dark-surface sticky top-0 z-10">
                   <tr>
-                    <th className={`${showNew ? 'pl-6 pr-2' : 'px-6'} py-4 w-12 border-b border-line dark:border-dark-raised`}>
+                    <th className={`${showNew ? `pl-6 pr-2 ${PIN_CHECK_HEAD}` : 'px-6'} py-4 w-12 border-b border-line dark:border-dark-raised`}>
                       <div className="flex items-center">
                         <input className={CHECKBOX} type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="Select all" />
                       </div>
                     </th>
-                    <th className={th}><div className="flex items-center gap-1">{t('candidates.col.name')}</div></th>
+                    <th className={`${th} ${showNew ? PIN_NAME_HEAD : ''}`}><div className="flex items-center gap-1">{t('candidates.col.name')}</div></th>
                     <th className={th}>
                       <div className="flex items-center gap-2">
                         {t('candidates.col.contact')}
                         {showNew ? piiButton : <span className="material-symbols-outlined text-[14px]" title={t('candidates.pii.protected')}>lock</span>}
                       </div>
                     </th>
+                    {/* App mode: the dates sit right after the contact, so they stay on screen on narrower windows. */}
+                    {showNew && (
+                      <th className={th} aria-sort={addedSorted ? (sort === 'oldest' ? 'ascending' : 'descending') : 'none'}>
+                        <button
+                          type="button"
+                          data-testid="pool-sort-added"
+                          onClick={sortByAdded}
+                          title={t('candidates.col.addedSort')}
+                          className={`flex items-center gap-1 uppercase tracking-wider hover:text-primary ${addedSorted ? 'text-ink dark:text-white' : ''}`}
+                        >
+                          {t('candidates.col.added')}
+                          <span aria-hidden="true" className={`material-symbols-outlined text-[16px] ${addedSorted ? '' : 'opacity-40'}`}>
+                            {sort === 'oldest' ? 'arrow_upward' : 'arrow_downward'}
+                          </span>
+                        </button>
+                      </th>
+                    )}
+                    {showNew && <th className={th}>{t('candidates.col.updated')}</th>}
                     <th className={th}><div className="flex items-center gap-1">{t('candidates.col.seniority')}</div></th>
                     <th className={th}><div className="flex items-center gap-1">{t('candidates.col.stack')}</div></th>
-                    <th className={th}><div className={`flex items-center gap-1 ${showNew ? 'max-w-[72px]' : ''}`}>{t('candidates.col.english')}</div></th>
-                    {showNew && <th className={th}>{t('candidates.col.updated')}</th>}
+                    <th className={`${th} ${showNew ? HIDE_NARROW : ''}`}><div className={`flex items-center gap-1 ${showNew ? 'max-w-[72px]' : ''}`}>{t('candidates.col.english')}</div></th>
                     <th className={th}><div className="flex items-center gap-1">{t(showNew ? 'candidates.col.open' : 'candidates.col.openToWork')}</div></th>
                     {!showNew && <th className={th}><div className="flex items-center gap-1">{t('candidates.col.owner')}</div></th>}
                     <th className={`${showNew ? 'px-2' : 'px-6'} py-4 w-12 border-b border-line dark:border-dark-raised text-xs font-bold text-ink-muted uppercase tracking-wider text-center ${showNew ? STICKY_HEAD : ''}`}>{showNew ? <span className="sr-only">{t('candidates.col.actions')}</span> : t('candidates.col.actions')}</th>
@@ -670,10 +824,10 @@ export function CandidatePoolPage() {
                     const fresh = cvFreshness(c, now);
                     return (
                       <tr key={c.id} data-testid={`pool-row-${c.id}`} onClick={() => go(c)} className={`hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group cursor-pointer ${anon ? 'opacity-60' : ''}`}>
-                        <td className={`${showNew ? 'pl-6 pr-2' : 'px-6'} py-4 whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
+                        <td className={`${showNew ? `pl-6 pr-2 ${PIN_CHECK_CELL}` : 'px-6'} py-4 whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
                           <input className={CHECKBOX} type="checkbox" checked={selected.has(c.id)} disabled={anon} onChange={() => toggle(c.id)} aria-label={`Select ${c.name}`} />
                         </td>
-                        <td className={td}>
+                        <td className={`${td} ${showNew ? PIN_NAME_CELL : ''}`}>
                           <div className="flex items-center gap-3">
                             <Avatar name={c.name} tone={MOCKUP_AVATAR_TONES[c.id] ?? toneFor(c.name)} />
                             <div className={showNew ? 'min-w-0 max-w-[170px]' : ''}>
@@ -708,7 +862,7 @@ export function CandidatePoolPage() {
                         <td className={td} onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-3">
                             <div className="flex flex-col gap-0.5 relative">
-                              <span className="text-sm text-ink dark:text-white ">{anon ? '—' : mask(c.email, c)}</span>
+                              <span className={`text-sm text-ink dark:text-white ${showNew ? 'block max-w-[200px] truncate' : ''}`} title={showNew && contactShown(c) ? c.email : undefined}>{anon ? '—' : mask(c.email, c)}</span>
                               <span className="text-xs text-ink-muted ">{anon ? '' : mask(c.phone, c)}</span>
                             </div>
                             {revealable(c) && (
@@ -730,6 +884,21 @@ export function CandidatePoolPage() {
                             {!showNew && piiButton}
                           </div>
                         </td>
+                        {showNew && (
+                          <td className={td}>
+                            <span data-testid={`pool-added-${c.id}`} className="text-sm text-ink dark:text-[#e6dddb]">{dayLabel(c.createdAt)}</span>
+                          </td>
+                        )}
+                        {showNew && (
+                          <td className={td}>
+                            <span
+                              className={`text-sm ${fresh === 'stale' ? 'text-red-600 dark:text-red-400 font-semibold' : fresh === 'aging' ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-[#e6dddb]'}`}
+                              title={fresh === 'fresh' ? undefined : t(`candidates.updated.${fresh}` as TKey)}
+                            >
+                              {dayLabel(lastCvAt(c))}
+                            </span>
+                          </td>
+                        )}
                         <td className={td}>
                           <span className={`${BADGE} font-semibold ${BADGES[SENIORITY_BADGE[c.seniority.toLowerCase()] ?? 'gray']}`}>
                             <span className="size-1.5 rounded-full bg-current"></span>{c.seniority}
@@ -744,21 +913,11 @@ export function CandidatePoolPage() {
                             {hidden > 0 && <span className={`${CHIP} flex-shrink-0`}>+{hidden}</span>}
                           </div>
                         </td>
-                        <td className={td}>
+                        <td className={`${td} ${showNew ? HIDE_NARROW : ''}`}>
                           <span className={`${BADGE} font-medium ${BADGES[ENGLISH_BADGE[c.english.toLowerCase()] ?? 'gray']}`}>
                             <span className="size-1.5 rounded-full bg-current"></span>{c.english}
                           </span>
                         </td>
-                        {showNew && (
-                          <td className={td}>
-                            <span
-                              className={`text-sm ${fresh === 'stale' ? 'text-red-600 dark:text-red-400 font-semibold' : fresh === 'aging' ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-[#e6dddb]'}`}
-                              title={fresh === 'fresh' ? undefined : t(`candidates.updated.${fresh}` as TKey)}
-                            >
-                              {shortDate(lastCvAt(c))}
-                            </span>
-                          </td>
-                        )}
                         <td className={td}>
                           {showNew ? (
                             <span data-testid={`pool-open-${c.id}`} className={`${BADGE} font-medium ${c.openToWork ? BADGES.green : BADGES.gray}`}>

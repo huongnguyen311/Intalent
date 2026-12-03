@@ -80,7 +80,11 @@ export interface DemoActions {
     | { ok: false; reason: 'job_not_open' };
   /** Moving out of `rejected` clears the rejection reason. */
   /** Rejected needs a reason or `opts.code`. `opts.ruleId` marks a move made by a pipeline automation. */
-  moveStage(appId: string, to: Stage, by: string, reason?: string, note?: string, opts?: { code?: RejectCode; ruleId?: string }): boolean;
+  /**
+   * Moving to Rejected / Withdrawn cancels the card's upcoming scheduled rounds (status cancelled, one audit entry each)
+   * unless `opts.cancelUpcoming` is false (the reject dialog's "Cancel N upcoming interviews" box left unticked).
+   */
+  moveStage(appId: string, to: Stage, by: string, reason?: string, note?: string, opts?: { code?: RejectCode; ruleId?: string; cancelUpcoming?: boolean }): boolean;
   /** Appends a new AI evaluation version and clears `aiPending`, then runs the job's automation rules (none = the card stays). Undefined for unknown or handed-off applications. */
   runAiEvaluation(appId: string, by: string): AiEvaluation | undefined;
   /** Applies the job's matching automation rules (chained, at most a few hops); returns how many moves were made. */
@@ -105,6 +109,10 @@ export interface DemoActions {
   /** `status: 'open'` makes the job public on the careers site and stamps `openedAt` = now; drafts / pending jobs get no open date. */
   createJob(input: JobInput): Job;
   updateJob(id: string, patch: JobPatch): boolean;
+  /** Saves the workspace default pipeline (new jobs start from it) and logs settings_updated. */
+  setDefaultPipeline(setup: import('../../domain/defaultPipeline').PipelineSetup): void;
+  /** Writes a pipeline setup onto each listed job and clears its customized marker (unknown ids are skipped); returns how many jobs changed. */
+  applyPipelineSetup(jobIds: string[], setup: import('../../domain/defaultPipeline').PipelineSetup): number;
   /** Re-opening a draft or closed job restarts its days-open clock. */
   setJobStatus(id: string, status: Job['status']): boolean;
   /** Draft -> pending_approval; the request is stamped with the signed-in user. */
@@ -144,7 +152,7 @@ export interface DemoActions {
   setUserRole(id: string, role: Role): UserResult;
   setUserActive(id: string, active: boolean): UserResult;
   /** Saved only; prompts and email templates are never executed. */
-  updatePrompt(id: string, patch: Partial<Pick<Prompt, 'description' | 'text'>>): boolean;
+  updatePrompt(id: string, patch: Partial<Pick<Prompt, 'description' | 'text' | 'subject' | 'subjectVi' | 'textVi'>>): boolean;
   /** Moves a CV to another TA and logs an owner_transferred activity; refuses unknown candidates, no-ops and targets that are inactive or Candidate-role. */
   transferOwner(candidateId: string, toUserId: string, by: string): TransferResult;
   /** Simulated send: logs the email; null when the candidate has no email or subject/body is blank. */
@@ -155,6 +163,16 @@ export interface DemoActions {
   /** Needs a round name, a time and at least one interviewer; moves New/Screening cards to Interview unless `advance` is false. */
   scheduleInterview(appId: string, input: InterviewInput, by: string, opts?: { advance?: boolean }): Interview | null;
   cancelInterview(appId: string, interviewId: string, by: string): boolean;
+  /** Moves a scheduled round (time, place, panel, round); keeps the old time on `rescheduledFrom` and logs old → new. */
+  rescheduleInterview(appId: string, interviewId: string, input: InterviewInput, by: string): Interview | null;
+  /** Records Đạt / Không đạt on a round that is done or has a scorecard (see canSetRoundResult); logged as round_result. */
+  setRoundResult(appId: string, interviewId: string, outcome: 'pass' | 'fail', by: string, note?: string): boolean;
+  /**
+   * Changes (or, with `outcome` undefined, clears) a recorded result; a reason is required and only the recorder or a
+   * Lead / Super Admin may (see canChangeRoundResult). Keeps the change on `resultHistory` and logs round_result_changed.
+   * Never moves the card or sends email.
+   */
+  changeRoundResult(appId: string, interviewId: string, outcome: 'pass' | 'fail' | undefined, by: string, reason: string): boolean;
   /** One scorecard per interviewer per round (a resubmit replaces it); marks the round done. */
   submitScorecard(appId: string, interviewId: string, input: Pick<Scorecard, 'scores' | 'recommendation' | 'note' | 'criteria' | 'notAssessed'>, by: string): boolean;
   /** Creates or edits the offer as a draft; moves earlier cards to Offer. Refused once accepted. */

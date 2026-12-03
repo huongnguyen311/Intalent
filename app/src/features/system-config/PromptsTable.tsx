@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Pagination } from '../../components/Pagination';
 import type { Prompt } from '../../domain/types';
-import { useT, type TKey } from '../../i18n/i18n';
+import { promptDescription, promptName } from './promptCopy';
+import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { PromptEditor } from './PromptEditor';
 
 const PAGE_SIZE = 10;
 const TH = 'px-6 py-4 text-xs font-bold text-ink-muted uppercase tracking-wider border-b border-line dark:border-dark-raised  ';
 
-/** "3/24/2026, 3:30:21 PM" */
-const stamp = (iso: string) => new Date(iso).toLocaleString('en-US');
+/** "3/24/2026, 3:30:21 PM" in English, "15:30:21 24/3/2026" in Vietnamese. */
+const stamp = (iso: string, lang: 'en' | 'vi') => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
 
 function PenIcon() {
   return (
@@ -21,6 +22,7 @@ function PenIcon() {
 /** One editable list (system prompts or email templates) with its heading. */
 export function PromptsTable({ items, title, desc, noun }: { items: Prompt[]; title: TKey; desc: TKey; noun: string }) {
   const t = useT();
+  const [lang] = useLang();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Prompt | null>(null);
   const rows = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -44,18 +46,24 @@ export function PromptsTable({ items, title, desc, noun }: { items: Prompt[]; ti
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline dark:divide-dark-raised">
-              {rows.map((p) => (
+              {rows.map((p) => {
+                const isEmail = p.id.startsWith('email-');
+                // Built-ins (email templates, AI prompts, job content) read in the UI language until someone renames them.
+                const name = promptName(p, lang);
+                const editLabel = t(isEmail ? 'systemConfig.editEmailTitle' : 'systemConfig.editTitle');
+                return (
                 <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group ">
-                  <td className="px-6 py-4 whitespace-nowrap "><span className="font-medium">{p.name}</span></td>
-                  <td className="px-6 py-4 whitespace-nowrap "><span className="text-gray-600 dark:text-gray-400">{p.description}</span></td>
-                  <td className="px-6 py-4 whitespace-nowrap "><span>{stamp(p.updatedAt)}</span></td>
+                  <td className="px-6 py-4 whitespace-nowrap "><span className="font-medium">{name}</span></td>
+                  <td className="px-6 py-4 whitespace-nowrap "><span className="text-gray-600 dark:text-gray-400">{promptDescription(p, lang)}</span></td>
+                  <td className="px-6 py-4 whitespace-nowrap "><span>{stamp(p.updatedAt, lang)}</span></td>
                   <td className="px-6 py-4 whitespace-nowrap ">
-                    <button onClick={() => setEditing(p)} className="p-2 text-primary hover:bg-primary/10 rounded-full transition-colors" title={t('systemConfig.editTitle')} aria-label={`${t('systemConfig.editTitle')}: ${p.name}`}>
+                    <button onClick={() => setEditing(p)} className="p-2 text-primary hover:bg-primary/10 rounded-full transition-colors" title={editLabel} aria-label={`${editLabel}: ${name}`}>
                       <PenIcon />
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {rows.length === 0 && (
                 <tr><td colSpan={4} className="px-6 py-10 text-center text-sm text-ink-muted">{t('systemConfig.empty')}</td></tr>
               )}

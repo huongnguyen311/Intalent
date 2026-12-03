@@ -1,14 +1,16 @@
 import { assignableUsers } from '../../../domain/users';
-import { useT } from '../../../i18n/i18n';
+import { roleLabel } from '../../../domain/displayLabels';
+import { useLang, useT } from '../../../i18n/i18n';
 import { me } from '../../../store/session';
 import { useStore } from '../../../store/store';
 import { recruiterOptions } from '../jobForm';
 import type { JobForm } from '../useJobForm';
-import { CHECKBOX, Field, FIELD, LEGEND } from './ui';
+import { CHECKBOX, Field, FIELD, LEGEND, RequiredMark } from './ui';
 
 /** Hiring team section: manager, recruiter(s) and interviewers. Internal only, never on the careers page. */
 export function TeamStep({ form }: { form: JobForm }) {
   const t = useT();
+  const [lang] = useLang();
   const users = useStore((s) => s.users);
   const { values: v, set, recruiters, keepsMe } = form;
   // Interviewers only sit on panels; Hiring Managers come first since they usually own the job.
@@ -20,14 +22,15 @@ export function TeamStep({ form }: { form: JobForm }) {
       <div className="lg:w-1/2">
       <Field id="job-manager" label={t('jobs.drawer.manager')}>
         <select id="job-manager" className={FIELD} value={v.manager} onChange={(e) => set.manager(e.target.value)}>
-          {managerOptions.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}
+          {managerOptions.map((u) => <option key={u.id} value={u.id}>{u.name} · {roleLabel(u.role, lang)}</option>)}
         </select>
         {keepsMe && <p className="text-xs text-ink-muted mt-1">{t('jobs.drawer.keepsMe')}</p>}
       </Field>
       </div>
       <div className="grid gap-6 lg:grid-cols-2 items-start">
       <fieldset className="flex flex-col gap-2">
-        <legend className={LEGEND}>{t('jobs.drawer.recruiters')}</legend>
+        {/* At least one recruiter is required when creating (see validateJobForm); an edit may leave none, with a warning. */}
+        <legend className={LEGEND}>{t('jobs.drawer.recruiters')}{!form.editing && <RequiredMark />}</legend>
         <div className="grid grid-cols-2 gap-2">
           {recruiterOptions(users, recruiters).map((u, i) => (
             <label key={u.id} className="flex items-center gap-2 text-sm text-ink dark:text-white cursor-pointer">

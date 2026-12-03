@@ -1,15 +1,17 @@
 import { useRef, useState, type DragEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
-import { UPLOAD_LIMITS } from '../../domain/parseCv';
+import { ULTRA_LIMITS, UPLOAD_LIMITS, validateFiles } from '../../domain/parseCv';
 import { SOURCE_CV_UPLOAD } from '../../domain/sources';
 import { useShowNew } from '../../hooks';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
+import { setUploadHandoff } from './handoff';
 import { showcaseRows } from './showcase';
 import { UploadModeSwitch } from './UploadModeSwitch';
 import { QueueRows, QueueSummary } from './QueueRows';
 import { useUploadQueue } from './useUploadQueue';
-import { UploadWorkspace } from './UploadWorkspace';
+import { OverflowNotice, UploadWorkspace } from './UploadWorkspace';
 
 // The app uses the brand primary for the main action; the mockup's button is near-black.
 const BTN_PRIMARY = 'bg-primary hover:bg-primary-hover text-white';
@@ -20,14 +22,16 @@ export function UploadPage() {
   const showNew = useShowNew();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const { rows, running, lastRun, dismissResult, add, clear, resolve, retry } = useUploadQueue({
+  // Both the app and the mockup open on an empty queue; the sample rows load only on "Show an example".
+  const { rows, running, lastRun, dismissResult, add, clear, resolve, retry, showExample } = useUploadQueue({
     limits: UPLOAD_LIMITS,
     source: SOURCE_CV_UPLOAD,
     concurrency: 2,
     autoStart: true,
-    // Sample rows show every queue state; the mockup (fixture mode) opens on an empty queue.
-    initialRows: () => (showNew ? showcaseRows(UPLOAD_LIMITS, useStore.getState().candidates) : []),
+    // The app keeps the latest report when HR leaves the page; the mockup fixture always opens empty.
+    persistKey: showNew ? 'standard' : undefined,
   });
+  const loadExample = () => showExample(showcaseRows(UPLOAD_LIMITS, useStore.getState().candidates));
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -35,10 +39,52 @@ export function UploadPage() {
     add(Array.from(e.dataTransfer.files));
   };
 
+  const navigate = useNavigate();
+  /** A selection that would overflow the Standard batch, held until HR picks Bulk or "first 10 only". */
+  const [overflow, setOverflow] = useState<File[] | null>(null);
+  const pickFiles = (files: File[]) => {
+    // Nothing starts parsing yet, so switching to Bulk never processes the first files twice.
+    if (validateFiles(files, UPLOAD_LIMITS).rejected.some((r) => r.reason === 'batch')) setOverflow(files);
+    else add(files);
+  };
+  const toBulk = () => {
+    if (overflow) setUploadHandoff(overflow);
+    navigate('/upload-ultra');
+  };
+  const keepStandard = () => {
+    if (overflow) add(overflow);
+    setOverflow(null);
+  };
+
   if (showNew) {
     return (
       <AppLayout title={t('nav.uploadCvs')} subtitle={t('upload.subtitle')}>
-        <UploadWorkspace mode="normal" rows={rows} running={running} accept=".pdf,.docx,.txt" maxFiles={UPLOAD_LIMITS.maxFiles} lastRun={lastRun} dismissResult={dismissResult} add={add} clear={clear} resolve={resolve} retry={retry} />
+        <UploadWorkspace
+          mode="normal"
+          rows={rows}
+          running={running}
+          accept=".pdf,.docx,.txt"
+          maxFiles={UPLOAD_LIMITS.maxFiles}
+          bulkMaxFiles={ULTRA_LIMITS.maxFiles}
+          lastRun={lastRun}
+          dismissResult={dismissResult}
+          add={pickFiles}
+          clear={clear}
+          resolve={resolve}
+          retry={retry}
+          onShowExample={loadExample}
+          notice={
+            overflow && (
+              <OverflowNotice
+                count={overflow.length}
+                max={UPLOAD_LIMITS.maxFiles}
+                onBulk={toBulk}
+                onStandard={keepStandard}
+                onCancel={() => setOverflow(null)}
+              />
+            )
+          }
+        />
       </AppLayout>
     );
   }

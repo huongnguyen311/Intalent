@@ -9,9 +9,9 @@ import { Modal } from '../../components/Modal';
 import { StatCard } from '../../components/StatCard';
 import { PriorityBadge } from '../../components/PriorityBadge';
 import { toast } from '../../components/Toast';
-import { campaignJobRows, campaignPerformance, campaignStats, effectiveStatus, pastEnd } from '../../domain/campaigns';
+import { campaignJobRows, campaignPerformance, campaignStats, displayStatus, effectiveStatus, pastEnd } from '../../domain/campaigns';
 import { isOverdue, todayIso } from '../../domain/jobUrgency';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import type { CampaignStatus } from '../../domain/types';
 import { userName } from '../../domain/users';
 import { useLang, useT } from '../../i18n/i18n';
@@ -96,7 +96,7 @@ export function CampaignDetailPage() {
         <div data-testid="campaign-header" className="flex items-center gap-4 flex-wrap">
           <BackButton label={t('campaigns.detail.back')} onClick={() => navigate('/campaigns')} />
           <span className="text-sm font-bold text-ink-muted">{campaign.code}</span>
-          <CampaignStatusBadge status={status} />
+          <CampaignStatusBadge status={displayStatus(campaign, today)} />
           {campaign.priority && <PriorityBadge priority={campaign.priority} />}
           <span className="text-sm text-slate-600 dark:text-gray-300">{t('campaigns.detail.owner', { name: campaign.owner ? userName(users, campaign.owner) : '—' })}</span>
           {campaign.applicationDeadline && (
@@ -156,7 +156,7 @@ export function CampaignDetailPage() {
                         </Link>
                       </td>
                       <td className={TD}>{jobTitle(a.jobId)}</td>
-                      <td className={TD}><Chip>{stageLabel(a.stage, lang)}</Chip></td>
+                      <td className={TD}><Chip>{jobStageLabel(jobs.find((j) => j.id === a.jobId), a.stage, lang)}</Chip></td>
                       <td className={TD}>{fullDate(a.addedAt)}</td>
                     </tr>
                   ))}

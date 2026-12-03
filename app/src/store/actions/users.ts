@@ -4,7 +4,7 @@ import { CURRENT_USER_ID, ROLES } from '../../domain/users';
 import type { DemoActions, Env, Get, Set } from './types';
 import { actorOf, logAudit } from './audit';
 import { activeSuperAdmins, canManageUser, manageableRoles } from '../../domain/permissions';
-import { companyOf } from '../../domain/company';
+import { companyOf, DEFAULT_COMPANY } from '../../domain/company';
 import { updateWorkspaceEntry } from '../platform';
 
 export function userActions(
@@ -84,7 +84,8 @@ export function userActions(
 
     updateCompany(patch) {
       set((s) => ({
-        company: { ...companyOf(s), ...patch },
+        // Stored as given: careers branding is only written once it is edited (companyOf fills the defaults).
+        company: { ...DEFAULT_COMPANY, ...s.company, ...patch },
         // The careers site starts in the company's default language.
         ...(patch.language ? { ui: { ...s.ui, careersLang: patch.language } } : {}),
       }));

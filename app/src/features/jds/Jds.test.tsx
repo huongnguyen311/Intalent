@@ -58,16 +58,17 @@ describe('JdListPage', () => {
 
   it('shows clients, "Internal" for JDs without one, and filters by client', () => {
     renderAt('/jds');
-    expect(screen.getByText('Acme SaaS')).toBeInTheDocument();
+    expect(screen.getAllByText('Acme SaaS').length).toBeGreaterThan(0);
+    expect(screen.getByText('Corvo Warehouse Robotics')).toBeInTheDocument();
     expect(screen.getByText('Internal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Client: All Clients/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Internal' }));
-    expect(screen.getByText('Senior Flutter & Java Engineer')).toBeInTheDocument();
+    expect(screen.getByText('UI/UX Designer')).toBeInTheDocument();
     expect(screen.queryByText('Tech Lead / Senior Engineer')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Client: Internal/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Acme SaaS' }));
     expect(screen.getByText('Tech Lead / Senior Engineer')).toBeInTheDocument();
-    expect(screen.queryByText('Senior Flutter & Java Engineer')).toBeNull();
+    expect(screen.queryByText('UI/UX Designer')).toBeNull();
   });
 
   it('shows level and how many jobs use each JD, and blocks deleting a JD in use', () => {
@@ -312,10 +313,11 @@ describe('JdEditorPage', () => {
   });
 
   it('needs only a title for a draft and has no Publish button', () => {
+    const before = useStore.getState().jds.length;
     renderAt('/jds/new');
     expect(screen.queryByRole('button', { name: /^Publish$/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Save Draft/ }));
-    expect(useStore.getState().jds).toHaveLength(5);
+    expect(useStore.getState().jds).toHaveLength(before);
     fireEvent.change(screen.getByLabelText(/JD Title/), { target: { value: 'QA Lead' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Draft/ }));
     expect(useStore.getState().jds.find((j) => j.title === 'QA Lead')!.status).toBe('Draft');

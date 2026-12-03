@@ -5,7 +5,7 @@ import { mulberry32 } from '../../data/seed';
 import { findDuplicate } from '../../domain/dedupe';
 import { cvPrefill, hashString, UPLOAD_LIMITS, validateFiles } from '../../domain/parseCv';
 import { SOURCE_MANUAL } from '../../domain/sources';
-import { stageLabel } from '../../domain/stages';
+import { jobStageLabel } from '../../domain/pipelineConfig';
 import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
@@ -110,7 +110,7 @@ export function IntakeModal({ open, onClose, initialMode }: Props) {
     toast(t(created ? 'intake.toast.created' : 'intake.toast.merged'), created ? 'success' : 'info');
     if (pool.jobId) {
       const res = store.addToPipeline(candidate.id, pool.jobId, { via: 'manual', source, by: me() });
-      if (!res.ok) toast(res.reason === 'duplicate' ? t('intake.toast.alreadyInJob', { stage: stageLabel(res.stage, lang) }) : t('pipeline.jobNotOpen'), 'error');
+      if (!res.ok) toast(res.reason === 'duplicate' ? t('intake.toast.alreadyInJob', { stage: jobStageLabel(jobs.find((j) => j.id === pool.jobId), res.stage, lang) }) : t('pipeline.jobNotOpen'), 'error');
     }
     finish();
   };

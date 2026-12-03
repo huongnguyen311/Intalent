@@ -81,7 +81,6 @@ export function CandidateLogin() {
     <div className="max-w-5xl mx-auto grid md:grid-cols-[1.05fr_1fr] rounded-3xl overflow-hidden bg-white ring-1 ring-stone-200 shadow-[0_24px_60px_-30px_rgb(12_10_9/0.35)]">
       {/* Brand panel */}
       <aside className="order-last md:order-none relative overflow-hidden careers-dark text-white p-8 sm:p-10 flex flex-col">
-        <div aria-hidden="true" className="absolute inset-0 careers-grid" />
         <div className="relative">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 ring-1 ring-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white/80">
             <span className="size-1.5 rounded-full bg-amber-400" />

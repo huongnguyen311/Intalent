@@ -26,6 +26,7 @@ export type Perm =
   | 'jd.edit'
   | 'job.edit' // Create, edit, publish and close jobs
   | 'job.approve' // Approve or send back jobs waiting for approval (publishing skips the approval step)
+  | 'pipeline.default' // Edit the workspace default pipeline and apply it to existing jobs
   | 'campaign'
   | 'pool' // Talent Pool: list, upload, AI search, notes, JD matching
   | 'pii' // Candidate email and phone (outside the user's own jobs revealed one at a time, see contactAccess)
@@ -49,8 +50,8 @@ const RECRUITER: Perm[] = [
 ];
 
 export const PERMISSIONS: Record<Role, readonly Perm[]> = {
-  'Super Admin': ['config', 'users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', 'handoff.revoke', ...RECRUITER],
-  'Recruitment Lead': ['users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pii.export', 'handoff.revoke', ...RECRUITER],
+  'Super Admin': ['config', 'users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pipeline.default', 'pii.export', 'handoff.revoke', ...RECRUITER],
+  'Recruitment Lead': ['users.manage', 'taxonomy', 'reports', 'privacy', 'job.approve', 'pipeline.default', 'pii.export', 'handoff.revoke', ...RECRUITER],
   Recruiter: RECRUITER,
   'Hiring Manager': ['pipeline', 'pipeline.move', ...STAFF_REVIEW, 'offer.view'],
   Interviewer: STAFF_REVIEW,

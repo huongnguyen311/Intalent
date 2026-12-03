@@ -43,11 +43,16 @@ const SPECS: Spec[] = [
   { name: 'Khuc Duy Anh', title: 'Senior Full-stack Engineer', seniority: 'Senior', english: 'Advanced', skills: ['ReactJS', 'TypeScript', 'Node.js', 'PostgreSQL', 'Docker', 'AWS', 'System Design'], domains: ['B2B Sales Technology'], location: 'Da Nang', rate: 3200, startInDays: 14 },
   { name: 'Bach Hong Phuc', title: 'Backend Lead', seniority: 'Lead', english: 'Intermediate', skills: ['TypeScript', 'Node.js', 'PostgreSQL', 'Docker', 'AWS', 'CI/CD', 'Code Review'], domains: ['Logistics'], location: 'Ho Chi Minh City', rate: 3800 },
 
-  // Senior Flutter & Java Engineer (jd-2026-001): 5 skills · Robotics, Mobile Applications · Senior 4y.
-  { name: 'Yen Hoai Nam', title: 'Senior Mobile Engineer', seniority: 'Senior', english: 'Advanced', skills: ['Flutter', 'Java', 'Dart', 'Kotlin', 'REST APIs'], domains: ['Mobile Applications', 'Robotics'], location: 'Ho Chi Minh City', rate: 2900, startInDays: 21 },
+  // Senior Flutter & Java Engineer (jd-2026-001): 5 skills · Logistics (warehouse-automation client), Mobile Applications · Senior 4y.
+  { name: 'Yen Hoai Nam', title: 'Senior Mobile Engineer', seniority: 'Senior', english: 'Advanced', skills: ['Flutter', 'Java', 'Dart', 'Kotlin', 'REST APIs'], domains: ['Mobile Applications', 'Logistics'], location: 'Ho Chi Minh City', rate: 2900, startInDays: 21 },
   { name: 'Tieu Bich Ngoc', title: 'Senior Flutter Developer', seniority: 'Senior', english: 'Intermediate', skills: ['Flutter', 'Dart', 'Kotlin', 'REST APIs', 'Firebase'], domains: ['Mobile Applications'], location: 'Hanoi', startInDays: 7 },
   { name: 'Lo Van Khai', title: 'Mobile Tech Lead', seniority: 'Lead', english: 'Advanced', skills: ['Flutter', 'Java', 'Dart', 'Swift'], domains: ['Mobile Applications'], location: 'Da Nang', rate: 3500, startInDays: 60 },
   { name: 'Cu Thao Vy', title: 'Flutter Developer', seniority: 'Middle', english: 'Intermediate', skills: ['Flutter', 'Dart', 'REST APIs', 'Bloc'], domains: ['Mobile Applications'], location: 'Can Tho', rate: 1400, startInDays: 14 },
+
+  // Senior Growth Marketing Lead (jd-2026-004, the marketing arm): Google Ads, GA4, Meta Ads... · Digital Marketing · Senior 5y.
+  { name: 'Vuong Thanh Truc', title: 'Senior Performance Marketer', seniority: 'Senior', english: 'Advanced', skills: ['Google Ads', 'GA4', 'Meta Ads', 'SEO', 'Looker Studio', 'A/B Testing', 'HubSpot', 'SQL', 'CRO'], domains: ['Digital Marketing', 'IT Services'], location: 'Ho Chi Minh City', rate: 2200, startInDays: 30 },
+  { name: 'Ton Nu Bao Tram', title: 'Growth Marketing Manager', seniority: 'Lead', english: 'Advanced', skills: ['Google Ads', 'GA4', 'Meta Ads', 'Email Marketing', 'Marketing Automation', 'Funnel Analysis'], domains: ['Digital Marketing'], location: 'Da Nang', startInDays: 45 },
+  { name: 'Lieu Minh Hoang', title: 'Performance Marketer', seniority: 'Middle', english: 'Intermediate', skills: ['Google Ads', 'Meta Ads', 'GA4', 'TikTok Ads'], domains: ['Digital Marketing'], location: 'Ho Chi Minh City', rate: 1300, startInDays: 14, referral: true },
 ];
 
 const DAY = 86_400_000;
@@ -75,7 +80,7 @@ export function withMatchShowcase(s: DemoState, base: number): DemoState {
     createdAt: day(-(3 + i * 4)),
     cv: `${p.title} (${p.seniority}). Skills: ${p.skills.join(', ')}.`,
   }));
-  const candidates = withProfiles(bare, base).map((c, i) => {
+  const candidates = withProfiles(bare, base, { roleStacks: false }).map((c, i) => {
     const p = SPECS[i];
     return {
       ...c,

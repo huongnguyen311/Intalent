@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Job } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
+import { useEmployerName } from './branding';
 
 const shareUrl = (job: Job) => `${window.location.origin}/careers/${job.id}`;
 
@@ -51,9 +52,10 @@ function Circle({ label, href, onClick, children }: { label: string; href?: stri
 /** Sidebar row of share targets: copy link, LinkedIn, Facebook, e-mail. */
 export function SharePanel({ job }: { job: Job }) {
   const t = useT('careers');
+  const employer = useEmployerName();
   const [copied, copy] = useCopy(job);
   const url = encodeURIComponent(shareUrl(job));
-  const subject = encodeURIComponent(t('careers.share.emailSubject', { job: job.title }));
+  const subject = encodeURIComponent(t('careers.share.emailSubject', { job: job.title, company: employer }));
   return (
     <div className="mt-6 pt-6 border-t border-hairline">
       <p className="text-sm font-bold">{t('careers.share.title')}</p>

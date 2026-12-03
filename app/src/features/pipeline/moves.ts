@@ -24,7 +24,11 @@ export function handleDrop(appId: string, over: Stage | null): DropOutcome {
   return 'needs_note';
 }
 
-/** Applies a confirmed move; the note lands on the history entry (and is the rejection reason for Rejected). */
-export function commitMove(appId: string, to: Stage, note: string, by: string = me(), code?: RejectCode): boolean {
-  return useStore.getState().moveStage(appId, to, by, undefined, note, code ? { code } : undefined);
+/**
+ * Applies a confirmed move; the note lands on the history entry (and is the rejection reason for Rejected).
+ * `cancelUpcoming: false` keeps the card's upcoming rounds when it leaves the process (they are cancelled by default).
+ */
+export function commitMove(appId: string, to: Stage, note: string, by: string = me(), code?: RejectCode, cancelUpcoming?: boolean): boolean {
+  const opts = { ...(code ? { code } : {}), ...(cancelUpcoming === false ? { cancelUpcoming } : {}) };
+  return useStore.getState().moveStage(appId, to, by, undefined, note, Object.keys(opts).length ? opts : undefined);
 }

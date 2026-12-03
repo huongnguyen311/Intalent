@@ -1,10 +1,11 @@
 import { inPeriod, isPeriod, type Period } from './metrics';
 import { isGap, lastCvAt, matchesGap, type Gap } from './poolQuality';
+import { localStamp } from './hiring';
 import { isEnded } from './stages';
 import type { Application, Candidate } from './types';
 
-export type CandidateSort = 'newest' | 'updated' | 'name' | 'seniority' | 'aiScore';
-export const CANDIDATE_SORTS: CandidateSort[] = ['newest', 'updated', 'name', 'seniority', 'aiScore'];
+export type CandidateSort = 'newest' | 'oldest' | 'updated' | 'name' | 'seniority' | 'aiScore';
+export const CANDIDATE_SORTS: CandidateSort[] = ['newest', 'oldest', 'updated', 'name', 'seniority', 'aiScore'];
 
 export interface CandidateQuery {
   /** Name, email, phone, title or a skill. */
@@ -27,6 +28,67 @@ export interface CandidateQuery {
   gap?: Gap;
   /** Only candidates created within this period (drill-down keeps the overview's period). */
   since?: Exclude<Period, 'all'>;
+  /** Added to the pool on or after this local day (YYYY-MM-DD, inclusive). */
+  addedFrom?: string;
+  /** Added to the pool on or before this local day (YYYY-MM-DD, inclusive). */
+  addedTo?: string;
+}
+
+/* "Added to pool" date range: weekly / monthly CV reports count profiles created between two local days. */
+
+export type AddedPreset = 'week' | 'month' | 'lastMonth';
+export const ADDED_PRESETS: AddedPreset[] = ['week', 'month', 'lastMonth'];
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day written YYYY-MM-DD (rejects 2026-02-30). */
+export function isDay(v: string | null | undefined): v is string {
+  if (!v || !DAY_RE.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/** The local calendar day (YYYY-MM-DD) of an instant. */
+export function localDay(at: Date | string): string {
+  return localStamp(typeof at === 'string' ? new Date(at) : at).slice(0, 10);
+}
+
+/** From/to days of a preset: this week from Monday, this month from the 1st (both up to today), or all of last month. */
+export function addedPresetRange(preset: AddedPreset, now: Date): { from: string; to: string } {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (preset === 'week') {
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    return { from: localDay(monday), to: localDay(today) };
+  }
+  if (preset === 'month') return { from: localDay(new Date(today.getFullYear(), today.getMonth(), 1)), to: localDay(today) };
+  return {
+    from: localDay(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+    to: localDay(new Date(today.getFullYear(), today.getMonth(), 0)),
+  };
+}
+
+/** The preset a from/to pair equals today, if any (so the filter button can name it). */
+export function matchingAddedPreset(from: string | undefined, to: string | undefined, now: Date): AddedPreset | undefined {
+  return ADDED_PRESETS.find((p) => {
+    const r = addedPresetRange(p, now);
+    return r.from === from && r.to === to;
+  });
+}
+
+/** Epoch-ms bounds, local time, both ends inclusive; an open end is unbounded and reversed ends are swapped. */
+export function addedRangeBounds(from: string | undefined, to: string | undefined): { from: number; until: number } {
+  const [lo, hi] = from && to && from > to ? [to, from] : [from, to];
+  return {
+    from: lo ? new Date(`${lo}T00:00:00`).getTime() : -Infinity,
+    until: hi ? new Date(`${hi}T23:59:59.999`).getTime() : Infinity,
+  };
+}
+
+/** A reversed custom range (30/11 → 01/11) is swapped, so the URL, the button label and the filter all agree. */
+export function orderedRange(from: string | undefined, to: string | undefined): { addedFrom?: string; addedTo?: string } {
+  return from && to && from > to ? { addedFrom: to, addedTo: from } : { addedFrom: from, addedTo: to };
 }
 
 export const PAGE_SIZE = 10;
@@ -102,6 +164,7 @@ export function filterCandidates(
 ): Candidate[] {
   const text = q.text?.trim();
   const terms = stackTerms(q.stack);
+  const added = q.addedFrom || q.addedTo ? addedRangeBounds(q.addedFrom, q.addedTo) : undefined;
   const out = cands.filter((c) => {
     if (text && !matchesText(c, text)) return false;
     if (q.seniorities?.length && !q.seniorities.includes(c.seniority)) return false;
@@ -115,6 +178,10 @@ export function filterCandidates(
     if (q.domain && !c.domains.includes(q.domain)) return false;
     if (q.gap && !matchesGap(c, q.gap, now)) return false;
     if (q.since && !inPeriod(c, q.since, now)) return false;
+    if (added) {
+      const at = Date.parse(c.createdAt);
+      if (!(at >= added.from && at <= added.until)) return false;
+    }
     return true;
   });
   // Array.prototype.sort is stable, so equal keys keep their store order.
@@ -122,6 +189,7 @@ export function filterCandidates(
     if (sort === 'name') return a.name.localeCompare(b.name);
     if (sort === 'seniority') return seniorityRank(b.seniority) - seniorityRank(a.seniority);
     if (sort === 'updated') return lastCvAt(b).localeCompare(lastCvAt(a));
+    if (sort === 'oldest') return a.createdAt.localeCompare(b.createdAt);
     if (sort === 'aiScore') {
       const d = (aiScores.get(b.id) ?? -1) - (aiScores.get(a.id) ?? -1);
       if (d !== 0) return d;
@@ -165,6 +233,7 @@ export function poolStateFromParams(p: URLSearchParams): PoolState {
     gap: isGap(gap) ? gap : undefined,
     // The period only narrows a quality drill-down.
     since: isGap(gap) && isPeriod(since) && since !== 'all' ? since : undefined,
+    ...orderedRange(isDay(p.get('from')) ? p.get('from')! : undefined, isDay(p.get('to')) ? p.get('to')! : undefined),
   };
   for (const k of Object.keys(q) as (keyof CandidateQuery)[]) if (q[k] === undefined) delete q[k];
   return {
@@ -174,7 +243,7 @@ export function poolStateFromParams(p: URLSearchParams): PoolState {
   };
 }
 
-const POOL_KEYS = ['q', 'seniority', 'stack', 'english', 'owner', 'tags', 'open', 'pipeline', 'location', 'domain', 'gap', 'since', 'sort', 'page'];
+const POOL_KEYS = ['q', 'seniority', 'stack', 'english', 'owner', 'tags', 'open', 'pipeline', 'location', 'domain', 'gap', 'since', 'from', 'to', 'sort', 'page'];
 
 /** Writes the pool state over `base`, keeping params the pool does not own (fixture, tab). */
 export function poolStateToParams({ q, sort, page }: PoolState, base: URLSearchParams = new URLSearchParams()): URLSearchParams {
@@ -196,6 +265,9 @@ export function poolStateToParams({ q, sort, page }: PoolState, base: URLSearchP
   put('domain', q.domain);
   put('gap', q.gap);
   put('since', q.gap ? q.since : undefined);
+  const range = orderedRange(isDay(q.addedFrom) ? q.addedFrom : undefined, isDay(q.addedTo) ? q.addedTo : undefined);
+  put('from', range.addedFrom);
+  put('to', range.addedTo);
   put('sort', sort === 'newest' ? undefined : sort);
   put('page', page > 1 ? String(page) : undefined);
   return out;

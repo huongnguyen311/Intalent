@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Job, Stage } from '../../domain/types';
-import { useT } from '../../i18n/i18n';
+import { useLang, useT } from '../../i18n/i18n';
+import { sourceLabel } from '../../domain/sources';
 import { useCan } from '../../store/session';
 import { AddToPipelineModal } from '../candidates/AddToPipelineModal';
 
@@ -38,6 +39,7 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
   const canAdd = useCan()('pool');
   const [addOpen, setAddOpen] = useState(false);
   const t = useT();
+  const [lang] = useLang();
   // Icon-only segmented toggle; the name stays in aria-label and the tooltip.
   const toggle = (v: PipelineView, icon: string, label: string) => (
     <button
@@ -52,9 +54,10 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
     </button>
   );
   return (
-    <div className="flex items-center gap-3 flex-wrap mb-3">
+    // One row on desktop (search and selects shrink); wraps only on narrow screens.
+    <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap mb-3">
       {!empty && (
-        <div className={`${FIELD} w-64 flex items-center gap-2 pl-3.5 pr-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10 transition-colors`}>
+        <div className={`${FIELD} w-full sm:w-auto sm:flex-1 sm:min-w-[160px] sm:max-w-[240px] flex items-center gap-2 pl-3.5 pr-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10 transition-colors`}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-ink-muted shrink-0">search</span>
           <input
             type="search"
@@ -67,7 +70,7 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
         </div>
       )}
       {switchable && onSwitch && (
-        <label className="flex items-center gap-2 min-w-0">
+        <label className="flex items-center gap-2 min-w-0 shrink">
           <span className="text-sm font-semibold text-ink-muted shrink-0">{t('pipeline.filter.job')}</span>
           <select
             aria-label={t('pipeline.filter.job')}
@@ -75,7 +78,7 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
             // A select cannot wrap, so the full (possibly clipped) job title is in the tooltip.
             title={job?.title ?? t('pipeline.allJobs')}
             onChange={(e) => onSwitch(e.target.value)}
-            className={`${FIELD} pl-4 pr-9 font-bold max-w-[260px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10`}
+            className={`${FIELD} pl-4 pr-9 font-bold min-w-0 max-w-[220px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10`}
           >
             <option value="">{t('pipeline.allJobs')}</option>
             {switchable.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
@@ -88,11 +91,11 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
             aria-label={t('pipeline.filter.source')}
             value={query.source}
             onChange={(e) => onQuery({ ...query, source: e.target.value })}
-            className={`${FIELD} pl-4 pr-9 max-w-[200px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 ${query.source ? 'font-bold' : ''}`}
+            className={`${FIELD} pl-4 pr-9 min-w-0 max-w-[170px] truncate cursor-pointer hover:border-primary/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 ${query.source ? 'font-bold' : ''}`}
           >
             <option value="">{t('pipeline.allSources')}</option>
             {/* A source picked earlier stays listed even if no application carries it any more. */}
-            {[...new Set([...sources, ...(query.source ? [query.source] : [])])].map((s) => <option key={s} value={s}>{s}</option>)}
+            {[...new Set([...sources, ...(query.source ? [query.source] : [])])].map((s) => <option key={s} value={s}>{sourceLabel(s, lang)}</option>)}
           </select>
           <select
             aria-label={t('pipeline.filter.score')}
@@ -108,13 +111,13 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
       )}
       <span className="ml-auto" />
       {!empty && (
-        <div className="ui-seg flex items-center gap-0.5 p-1 rounded-full bg-white dark:bg-dark-raised border border-line dark:border-dark-line">
+        <div className="ui-seg flex items-center gap-0.5 p-1 shrink-0 rounded-full bg-white dark:bg-dark-raised border border-line dark:border-dark-line">
           {toggle('kanban', 'view_kanban', t('pipeline.viewKanban'))}
           {toggle('list', 'view_list', t('pipeline.viewList'))}
         </div>
       )}
       {onConfigure && (
-        <button onClick={onConfigure} aria-label={t('pipeline.config.open')} title={t('pipeline.config.open')} className={`${FIELD} w-9 flex items-center justify-center text-ink-muted hover:border-primary/50 hover:text-primary`}>
+        <button onClick={onConfigure} aria-label={t('pipeline.config.open')} title={t('pipeline.config.open')} className={`${FIELD} w-9 shrink-0 flex items-center justify-center text-ink-muted hover:border-primary/50 hover:text-primary`}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">tune</span>
         </button>
       )}
@@ -122,7 +125,8 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
       {canAdd && (!job || job.status === 'open') && (
         <button
           onClick={() => setAddOpen(true)}
-          className="h-9 px-4 rounded-full bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm flex items-center gap-1.5 shrink-0 transition-colors"
+          title={t('pipeline.addFromPool')}
+          className="h-9 px-4 rounded-full bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[20px]">person_add</span>
           {t('pipeline.addFromPool')}
