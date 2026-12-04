@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Popover } from '../../components/Popover';
 import { isFixtureMode } from '../../data/fixtureMockup';
-import { actionItems, type ActionItem } from '../../domain/actionItems';
+import { actionItems, APP_ONLY_KINDS, type ActionItem } from '../../domain/actionItems';
 import { notificationsFor, unreadCount, type AppNotification } from '../../domain/notifications';
 import { can, normalizeRole } from '../../domain/permissions';
 import { jobStageLabel } from '../../domain/pipelineConfig';
+import { roundLabel } from '../../domain/rounds';
 import type { Job } from '../../domain/types';
 import { userName } from '../../domain/users';
 import { formatDateTime } from '../../i18n/dates';
@@ -15,7 +16,12 @@ import { useStore } from '../../store/store';
 
 export const TODO_ICON: Record<ActionItem['kind'], [string, string]> = {
   offer: ['request_quote', 'text-blue-600'],
+  auto_reject: ['smart_toy', 'text-red-600'],
+  reject_email: ['forward_to_inbox', 'text-red-600'],
+  offer_expired: ['timer_off', 'text-amber-600'],
   scorecard: ['rate_review', 'text-violet-600'],
+  round_result: ['fact_check', 'text-blue-600'],
+  ai_failed: ['error', 'text-amber-600'],
   schedule: ['event_busy', 'text-amber-600'],
   overdue: ['schedule', 'text-red-600'],
   new: ['fiber_new', 'text-emerald-600'],
@@ -29,7 +35,7 @@ export function useTodo(): ActionItem[] {
   // App-only kind: the mockup fixture keeps its original to-do list.
   return useMemo(() => {
     const items = actionItems(apps, jobs, user);
-    return isFixtureMode() ? items.filter((i) => i.kind !== 'schedule') : items;
+    return isFixtureMode() ? items.filter((i) => !APP_ONLY_KINDS.includes(i.kind)) : items;
   }, [apps, jobs, user]);
 }
 
@@ -75,12 +81,21 @@ export function useTodoLabels() {
     const app = applications.find((a) => a.id === i.appId);
     const name = candidates.find((c) => c.id === i.candidateId)?.name ?? i.candidateId;
     const job = jobs.find((j) => j.id === i.jobId)?.title ?? '';
+    // The job's own (translated) name for the round, like everywhere else; typed names show as typed.
+    const roundName = (x: ActionItem) => {
+      const iv = app?.interviews?.find((r) => r.id === x.interviewId);
+      return iv ? roundLabel(iv, jobs.find((j) => j.id === x.jobId), lang) : x.round ?? '';
+    };
     const reason =
       i.kind === 'scorecard'
         ? t('todo.kind.scorecard', { who: (i.waitingOn ?? []).map((u) => userName(users, u)).join(', ') })
         : i.kind === 'overdue' || i.kind === 'schedule'
           ? t(`todo.kind.${i.kind}`, { stage: app ? jobStageLabel(jobs.find((j) => j.id === app.jobId), app.stage, lang) : '' })
-          : t(`todo.kind.${i.kind}`);
+          : i.kind === 'round_result'
+            ? t('todo.kind.round_result', { round: roundName(i) })
+            : i.kind === 'reject_email'
+              ? t('todo.kind.reject_email', { who: userName(users, i.by ?? '') })
+              : t(`todo.kind.${i.kind}`);
     return { name, job, reason };
   };
 }

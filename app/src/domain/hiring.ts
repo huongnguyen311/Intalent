@@ -17,13 +17,14 @@ export const TEMPLATE = {
   reschedule: 'email-interview-reschedule',
   thanks: 'email-interview-thanks',
   roundPassed: 'email-round-passed',
+  cancelled: 'email-interview-cancelled',
 } as const;
 
 /** Language of emails the system writes to candidates (InApps hires mostly in Vietnam); the composer can switch per email. */
 export const EMAIL_LANG: Lang = 'vi';
 
 /** Templates that need an interview (time, place): sent from scheduling / rescheduling, never on a stage move. */
-export const INTERVIEW_TEMPLATES: readonly string[] = [TEMPLATE.interview, TEMPLATE.reschedule];
+export const INTERVIEW_TEMPLATES: readonly string[] = [TEMPLATE.interview, TEMPLATE.reschedule, TEMPLATE.cancelled];
 
 /** Stages that offer the "application update" email by default: screening and the interview rounds. */
 const UPDATE_STAGES: Stage[] = ['screening', 'interview', 'assessment', 'final_interview', ...CUSTOM_STAGES];
@@ -75,6 +76,10 @@ export const TEMPLATE_COPY: Record<string, Record<Lang, { name: string; descript
   [TEMPLATE.reschedule]: {
     en: { name: 'Interview Rescheduled', description: 'Sent when an interview moves to a new time' },
     vi: { name: 'Đổi lịch phỏng vấn', description: 'Gửi khi buổi phỏng vấn được dời sang giờ khác' },
+  },
+  [TEMPLATE.cancelled]: {
+    en: { name: 'Interview Cancelled', description: 'Sent when an upcoming interview is cancelled (e.g. the job is closed)' },
+    vi: { name: 'Huỷ lịch phỏng vấn', description: 'Gửi khi buổi phỏng vấn sắp tới bị huỷ (ví dụ khi đóng vị trí)' },
   },
   [TEMPLATE.thanks]: {
     en: { name: 'Thank You for Interviewing', description: 'Sent after an interview round' },

@@ -59,14 +59,14 @@ describe('InterviewDialog panel search and date hint', () => {
 describe('InterviewDialog stage move', () => {
   const pick = (stage: string) => useStore.getState().applications.find((a) => a.stage === stage && !a.handoff)!;
 
-  it('offers to move a card that is before the interview stage, ticked by default', () => {
+  it('offers to move a card that is before the first round (Assessment), ticked by default', () => {
     signInAs('u-admin');
     const app = pick('new');
     render(<InterviewDialog open app={app} candidateName="A" hasEmail={false} onClose={() => {}} />);
-    const box = screen.getByRole('checkbox', { name: 'Move candidate to 1st Interview' }) as HTMLInputElement;
+    const box = screen.getByRole('checkbox', { name: 'Move candidate to Assessment' }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
-    expect(useStore.getState().applications.find((a) => a.id === app.id)!.stage).toBe('interview');
+    expect(useStore.getState().applications.find((a) => a.id === app.id)!.stage).toBe('assessment');
     signInAs(undefined);
   });
 
@@ -74,7 +74,7 @@ describe('InterviewDialog stage move', () => {
     signInAs('u-admin');
     const app = pick('screening');
     render(<InterviewDialog open app={app} candidateName="A" hasEmail={false} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Move candidate to 1st Interview' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Move candidate to Assessment' }));
     fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
     const after = useStore.getState().applications.find((a) => a.id === app.id)!;
     expect(after.stage).toBe('screening');

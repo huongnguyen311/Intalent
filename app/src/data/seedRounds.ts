@@ -4,9 +4,9 @@ import { interviewTime } from '../domain/hiring';
 import type { Activity, Application, Candidate, DemoState, Interview, Scorecard, SentEmail, Stage, StageHistoryEntry } from '../domain/types';
 
 /*
- * HR feedback #4 demo: two jobs run the InApps interview process (CV screening → HR interview → Test / technical
- * interview → Manager interview → Offer), and their applicants carry rounds tied to those stages with Đạt / Không đạt
- * results, so the round trail, the result badges and the Dashboard pass rates show real examples.
+ * HR feedback #4 demo: two jobs run the InApps process (Screening → Assessment → Technical Interview → Manager Interview
+ * → Offer), and their applicants carry rounds tied to those stages with Đạt / Không đạt results, so the round trail,
+ * the result badges and the Dashboard pass rates show real examples.
  *
  * Timing is fixed to a stable anchor (the start of today, local time) and counted in working days at round hours
  * (09:00, 10:00, 14:00, 15:30…), so a reload the same day shows the same times: past rounds sit days apart and ended
@@ -48,31 +48,34 @@ const wd = (now: number, n: number, h: number, m = 0) => {
 /** Titles that fit each demo job, so its applicants read as frontend / backend developers. */
 const FITS: Record<string, RegExp> = { 'job-8': /front|full.?stack|web|react/i, 'job-9': /back|node|full.?stack/i };
 
-type RoundStage = 'interview' | 'assessment' | 'final_interview';
+type RoundStage = 'assessment' | 'interview' | 'final_interview';
 // Round names are free text kept on the interview (activity log, e-mails); the board and cards show the job's column
 // names instead (roundLabel). English here, like the rest of the seeded activity text, so the EN UI is not mixed.
 const ROUND: Record<RoundStage, { name: string; panel: string[]; mode: Interview['mode']; place: string; min: number; hours: [number, number][] }> = {
-  interview: { name: 'HR interview', panel: ['u-tien'], mode: 'phone', place: '', min: 30, hours: [[9, 0], [10, 0], [14, 0], [15, 30], [11, 0], [16, 0]] },
-  assessment: { name: 'Test / technical interview', panel: ['u-quang', 'u-nam'], mode: 'online', place: 'https://meet.example.com/intalent', min: 90, hours: [[9, 0], [14, 0], [10, 30], [15, 30], [13, 0]] },
-  final_interview: { name: 'Manager interview', panel: ['u-thu', 'u-quang'], mode: 'onsite', place: 'Meeting room 1', min: 60, hours: [[10, 0], [15, 30], [14, 0], [9, 0], [16, 0]] },
+  // The test, sat online and marked by the Interviewer account.
+  assessment: { name: 'Assessment', panel: ['u-quang'], mode: 'online', place: 'https://meet.example.com/intalent', min: 90, hours: [[9, 0], [10, 0], [14, 0], [15, 30], [11, 0], [16, 0]] },
+  // Held by the tech interviewer with the job's hiring manager (see roundOf).
+  interview: { name: 'Technical Interview', panel: ['u-quang', 'u-nam'], mode: 'online', place: 'https://meet.example.com/intalent', min: 60, hours: [[9, 0], [14, 0], [10, 30], [15, 30], [13, 0]] },
+  // Held by the job's hiring manager (see roundOf).
+  final_interview: { name: 'Manager Interview', panel: ['u-thu'], mode: 'onsite', place: 'Meeting room 1', min: 60, hours: [[10, 0], [15, 30], [14, 0], [9, 0], [16, 0]] },
 };
 
 /**
  * Working-day offsets of each step, counted from the day the card was added (step 0). A stage is entered at a fixed
  * hour; its round runs the next working day; the card moves on the working day after the result.
  */
-const STEP = { new: 0, screening: 1, interview: 2, hrRound: 3, assessment: 4, testRound: 5, final_interview: 6, rejected: 6, managerRound: 7, offer: 8, hired: 10 } as const;
+const STEP = { new: 0, screening: 1, assessment: 2, testRound: 3, interview: 4, techRound: 5, final_interview: 6, rejected: 6, managerRound: 7, offer: 8, hired: 10 } as const;
 /** The stages a card has walked through to reach `stage`. */
 const PATH: Partial<Record<Stage, Stage[]>> = {
-  final_interview: ['new', 'screening', 'interview', 'assessment', 'final_interview'],
-  offer: ['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer'],
-  hired: ['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired'],
-  // Turned down after the test round.
-  rejected: ['new', 'screening', 'interview', 'assessment', 'rejected'],
+  final_interview: ['new', 'screening', 'assessment', 'interview', 'final_interview'],
+  offer: ['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer'],
+  hired: ['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer', 'hired'],
+  // Turned down after the technical interview.
+  rejected: ['new', 'screening', 'assessment', 'interview', 'rejected'],
 };
 /** Hour each stage is entered at. */
 const ENTER: Partial<Record<Stage, [number, number]>> = {
-  new: [9, 15], screening: [10, 30], interview: [11, 0], assessment: [9, 30], final_interview: [9, 30], offer: [10, 0], hired: [15, 0], rejected: [10, 0],
+  new: [9, 15], screening: [10, 30], assessment: [11, 0], interview: [9, 30], final_interview: [9, 30], offer: [10, 0], hired: [15, 0], rejected: [10, 0],
 };
 /** Working days ago the card entered its current stage (≥ 2, so "days in this stage" is never 0). */
 const AGO: Partial<Record<Stage, number>> = { final_interview: 2, offer: 2, hired: 3, rejected: 2 };
@@ -124,23 +127,24 @@ export function withInappsRounds(s: DemoState, now: number, only?: (a: Applicati
   const actEdits = new Map<string, (x: Activity) => Activity | null>();
   const counters: Record<string, number> = {};
   let alt = 0;
-  // HR-interview cards take turns, by their place among all the two jobs' HR-interview cards (rebuilt or not, so a
-  // backfill that rebuilds a few cards gives each the same case as the seed): an HR interview moved to a new time
-  // (Đổi lịch, still upcoming); once, an HR round that ran on the last working day and waits for HR's Đạt / Không đạt
-  // (nothing later booked yet); the others passed HR (Đạt recorded) and moved on to the test round, booked for the coming days.
+  // Assessment cards take turns, by their place among all the two jobs' Assessment cards (rebuilt or not, so a
+  // backfill that rebuilds a few cards gives each the same case as the seed): a test moved to a new time (Đổi lịch,
+  // still upcoming); once, a test that ran on the last working day and waits for its Đạt / Không đạt (nothing later
+  // booked yet); the others passed the test (Đạt recorded) and moved on to Technical Interview, booked for the coming days.
   type Variant = 'rescheduled' | 'awaiting' | 'passed';
   const variants = new Map<string, Variant>();
-  // A card this demo already moved on to the test column counts in its old place (so rebuilding the demo's own output,
-  // as a backfill on a fresh save does, gives every card the same case again).
-  const movedOn = (a: Application) => a.stage === 'assessment' && a.history.map((h) => h.stage).join() === 'new,screening,interview,assessment';
-  s.applications.filter((a) => INAPPS_DEMO_JOBS.includes(a.jobId) && (a.stage === 'interview' || movedOn(a))).forEach((a, k) => {
+  // A card this demo already moved on to Technical Interview counts in its old place (so rebuilding the demo's own
+  // output, as a backfill on a fresh save does, gives every card the same case again).
+  // A pre-InApps save's card in the interview column (no round tied to a stage yet) counts in the same place.
+  const movedOn = (a: Application) => a.stage === 'interview'
+    && (a.history.map((h) => h.stage).join() === 'new,screening,assessment,interview' || !(a.interviews ?? []).some((iv) => iv.stage));
+  s.applications.filter((a) => INAPPS_DEMO_JOBS.includes(a.jobId) && (a.stage === 'assessment' || movedOn(a))).forEach((a, k) => {
     variants.set(a.id, k % 2 === 0 ? 'rescheduled' : k === 1 ? 'awaiting' : 'passed');
   });
 
   const applications = s.applications.map((orig): Application => {
     if (!rebuild(orig)) return orig;
-    // The old AI-screening card joins CV screening: job-9's pipeline has no AI column (no ghost column, no ghost pass-rate row).
-    const stage: Stage = orig.stage === 'ai_screening' ? 'screening' : variants.has(orig.id) ? 'interview' : orig.stage;
+    const stage: Stage = variants.has(orig.id) ? 'assessment' : orig.stage;
     const key = `${orig.jobId}:${stage}`;
     const idx = (counters[key] = (counters[key] ?? -1) + 1);
     const fresh = swap.get(orig.id);
@@ -156,11 +160,14 @@ export function withInappsRounds(s: DemoState, now: number, only?: (a: Applicati
       acts.push({ type, candidateId: a.candidateId, applicationId: a.id, jobId: a.jobId, by, at: iso(at), detail });
 
     /** Books a round on working day `day` at the first of its round hours where the whole panel is free. */
-    /** The round with its real panel: the Manager interview is held by the job's own hiring manager. */
+    /**
+     * The round with its real panel: the Manager Interview is held by the job's own hiring manager, the Technical
+     * Interview by the tech interviewer with that hiring manager.
+     */
     const roundOf = (stage: RoundStage) => {
       const r = ROUND[stage];
-      if (stage !== 'final_interview' || !job.hiringManager) return r;
-      return { ...r, panel: [job.hiringManager, ...r.panel.filter((u) => u !== 'u-thu' && u !== job.hiringManager)] };
+      if (stage === 'assessment' || !job.hiringManager) return r;
+      return { ...r, panel: stage === 'final_interview' ? [job.hiringManager] : ['u-quang', job.hiringManager].filter((u, i, all) => all.indexOf(u) === i) };
     };
     const place = (stage: RoundStage, day: number, pick: number) => {
       const r = roundOf(stage);
@@ -192,10 +199,10 @@ export function withInappsRounds(s: DemoState, now: number, only?: (a: Applicati
     };
 
     const pick = idx + alt;
-    const variant = stage === 'interview' ? variants.get(orig.id) ?? 'rescheduled' : undefined;
-    if (stage === 'interview') alt++;
-    // The card's column after the rebuild (a "passed" HR card now sits in the test round's column).
-    const finalStage: Stage = variant === 'passed' ? 'assessment' : stage;
+    const variant = stage === 'assessment' ? variants.get(orig.id) ?? 'rescheduled' : undefined;
+    if (stage === 'assessment') alt++;
+    // The card's column after the rebuild (a "passed" Assessment card now sits in Technical Interview).
+    const finalStage: Stage = variant === 'passed' ? 'interview' : stage;
 
     // ---- The card's timeline: which stages it entered when (working-day offsets from today).
     const steps: [Stage, number][] = (() => {
@@ -205,11 +212,11 @@ export function withInappsRounds(s: DemoState, now: number, only?: (a: Applicati
         return path.map((st) => [st, w0 + STEP[st as keyof typeof STEP]] as [Stage, number]);
       }
       if (stage === 'screening') return [['new', -5 - idx], ['screening', -3 - idx]];
-      // Entered HR two working days ago, its round ran yesterday: a fresh "waiting for the result", not a week-old one.
-      if (variant === 'awaiting') return [['new', -6], ['screening', -4], ['interview', -2]];
-      // HR round the working day after entering, Đạt the same day, into the test column the working day after.
-      if (variant === 'passed') return [['new', -9 - idx], ['screening', -7 - idx], ['interview', -4 - idx], ['assessment', -2 - idx]];
-      if (stage === 'interview') return [['new', -9 - idx], ['screening', -7 - idx], ['interview', -4 - idx]];
+      // Entered Assessment two working days ago, the test ran yesterday: a fresh "waiting for the result", not a week-old one.
+      if (variant === 'awaiting') return [['new', -6], ['screening', -4], ['assessment', -2]];
+      // Test the working day after entering, Đạt the same day, into Technical Interview the working day after.
+      if (variant === 'passed') return [['new', -9 - idx], ['screening', -7 - idx], ['assessment', -4 - idx], ['interview', -2 - idx]];
+      if (stage === 'assessment') return [['new', -9 - idx], ['screening', -7 - idx], ['assessment', -4 - idx]];
       if (stage === 'new') return [['new', -2 - idx]];
       // Any other stage keeps its seeded history.
       return [];
@@ -230,32 +237,35 @@ export function withInappsRounds(s: DemoState, now: number, only?: (a: Applicati
     if (PATH[stage]) {
       const w0 = dayOf('new')!;
       const booked = (st: Stage) => enter(st, dayOf(st)!) + HOUR;
-      interviews = [round(1, 'interview', place('interview', w0 + STEP.hrRound, pick), 'done', booked('interview'), 'pass')];
-      if (stage === 'rejected') interviews.push(round(2, 'assessment', place('assessment', w0 + STEP.testRound, pick), 'done', booked('assessment'), 'fail'));
+      interviews = [round(1, 'assessment', place('assessment', w0 + STEP.testRound, pick), 'done', booked('assessment'), 'pass')];
+      if (stage === 'rejected') interviews.push(round(2, 'interview', place('interview', w0 + STEP.techRound, pick), 'done', booked('interview'), 'fail'));
       else {
-        interviews.push(round(2, 'assessment', place('assessment', w0 + STEP.testRound, pick), 'done', booked('assessment'), 'pass'));
+        interviews.push(round(2, 'interview', place('interview', w0 + STEP.techRound, pick), 'done', booked('interview'), 'pass'));
         interviews.push(stage === 'final_interview'
           ? round(3, 'final_interview', place('final_interview', 1 + (idx % 2), pick), 'scheduled', booked('final_interview'))
           : round(3, 'final_interview', place('final_interview', w0 + STEP.managerRound, pick), 'done', booked('final_interview'), 'pass'));
       }
-    } else if (stage === 'interview') {
-      const iDay = dayOf('interview')!;
+    } else if (stage === 'assessment') {
+      const iDay = dayOf('assessment')!;
       if (variant === 'rescheduled') {
-        const from = place('interview', 0, pick + 2);
-        const iv = round(1, 'interview', place('interview', 1, pick), 'scheduled', enter('interview', iDay) + HOUR);
+        // The old slot is history, not a booking: a fixed round hour today (no busy check, so a backfill that rebuilds
+        // the card around other bookings gives the same time as the seed).
+        const [fh, fm] = ROUND.assessment.hours[(pick + 2) % ROUND.assessment.hours.length];
+        const from = wd(now, 0, fh, fm);
+        const iv = round(1, 'assessment', place('assessment', 1, pick), 'scheduled', enter('assessment', iDay) + HOUR);
         log('interview_rescheduled', a.addedBy, wd(now, -1, 16, 30), `${iv.round} rescheduled: ${interviewTime(stamp(from))} → ${interviewTime(iv.at)}`);
         interviews = [{ ...iv, rescheduledFrom: stamp(from) }];
       } else if (variant === 'awaiting') {
         // Scored ("Nên tuyển") but no Đạt / Không đạt yet, and no later round booked before that decision.
-        interviews = [round(1, 'interview', place('interview', -1, pick), 'done', enter('interview', iDay) + HOUR)];
+        interviews = [round(1, 'assessment', place('assessment', -1, pick), 'done', enter('assessment', iDay) + HOUR)];
       } else {
-        // Đạt recorded on HR, then moved to the test column, where the test round is booked for the coming days.
-        const hr = round(1, 'interview', place('interview', iDay + 1, pick), 'done', enter('interview', iDay) + HOUR, 'pass');
-        const aDay = dayOf('assessment')!;
-        interviews = [hr, round(2, 'assessment', place('assessment', 2, pick), 'scheduled', enter('assessment', aDay) + HOUR)];
+        // Đạt recorded on the test, then moved to Technical Interview, booked for the coming days.
+        const test = round(1, 'assessment', place('assessment', iDay + 1, pick), 'done', enter('assessment', iDay) + HOUR, 'pass');
+        const tDay = dayOf('interview')!;
+        interviews = [test, round(2, 'interview', place('interview', 2, pick), 'scheduled', enter('interview', tDay) + HOUR)];
       }
     } else {
-      // New / CV screening: no rounds yet (any the old seed had booked go).
+      // New / Screening: no rounds yet (any the old seed had booked go).
       interviews = undefined;
     }
 

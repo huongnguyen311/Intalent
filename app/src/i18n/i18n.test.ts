@@ -40,7 +40,8 @@ describe('translate', () => {
   });
   it('default translator resolves starter keys', () => {
     expect(translate('en', 'nav.dashboard')).toBe('Dashboard');
-    expect(translate('vi', 'stage.new')).toBe('Mới');
+    expect(translate('vi', 'stage.new')).toBe('Hồ sơ mới');
+    expect(translate('en', 'stage.new')).toBe('Applied');
   });
   it('stageLabel reads from the dictionaries', () => {
     for (const s of STAGES) {
@@ -62,10 +63,10 @@ describe('hooks', () => {
   it('careers scope uses ui.careersLang (default vi) independently', () => {
     const { result } = renderHook(() => ({ careers: useLang('careers'), t: useT('careers') }));
     expect(result.current.careers[0]).toBe('vi');
-    expect(result.current.t('stage.new')).toBe('Mới');
+    expect(result.current.t('stage.new')).toBe('Hồ sơ mới');
     act(() => result.current.careers[1]('en'));
     expect(useStore.getState().ui.careersLang).toBe('en');
     expect(useStore.getState().ui.lang).toBe('en');
-    expect(result.current.t('stage.new')).toBe('New');
+    expect(result.current.t('stage.new')).toBe('Applied');
   });
 });

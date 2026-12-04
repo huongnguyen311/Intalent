@@ -170,7 +170,7 @@ describe('CandidateProfilePage', () => {
     renderAt(`/candidates/${id}`);
     const item = screen.getByTestId(`application-${open[0].id}`);
     expect(within(item).getByRole('link', { name: open[0].title })).toHaveAttribute('href', `/pipeline/${open[0].id}`);
-    expect(within(item).getByText('HR Screening')).toBeInTheDocument();
+    expect(within(item).getByText('Screening')).toBeInTheDocument();
     expect(item).toHaveTextContent('LinkedIn Ad');
     expect(item).toHaveTextContent('Careers site');
     expect(item).toHaveTextContent('added by Super Admin');

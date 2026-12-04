@@ -93,7 +93,8 @@ export const filledHires = (state: JobsAndApps, campaign: Pick<Campaign, 'id'>):
 
 export const targetHires = (state: JobsAndApps, campaign: Pick<Campaign, 'id'>): number => campaignJobRows(state, campaign).totals.target;
 
-const SHORTLIST_FROM = FORWARD_STAGES.indexOf('interview');
+// Shortlisted = reached the first round after Screening (Assessment, then the interviews).
+const SHORTLIST_FROM = FORWARD_STAGES.indexOf('assessment');
 const reachedShortlist = (a: Application) =>
   [a.stage, ...a.history.map((h) => h.stage)].some((s) => FORWARD_STAGES.indexOf(s) >= SHORTLIST_FROM);
 

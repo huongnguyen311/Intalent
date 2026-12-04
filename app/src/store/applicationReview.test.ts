@@ -65,7 +65,7 @@ describe('moveStage rejectedReason', () => {
     const { store, id, find } = withApp();
     expect(store.getState().moveStage(id, 'rejected', 'u-thu', 'Salary mismatch')).toBe(true);
     expect(find().rejectedReason).toBe('Salary mismatch');
-    expect(store.getState().moveStage(id, 'screening', 'u-thu')).toBe(true);
+    expect(store.getState().moveStage(id, 'screening', 'u-thu', undefined, 'Salary agreed after all')).toBe(true);
     expect(find().stage).toBe('screening');
     expect(find().rejectedReason).toBeUndefined();
   });

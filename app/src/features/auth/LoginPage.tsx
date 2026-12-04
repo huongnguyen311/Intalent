@@ -32,6 +32,12 @@ export function LoginPage() {
   /** Shows the "Applying for a job? Candidate sign-in" link next to a failed sign in. */
   const [candidateHint, setCandidateHint] = useState(false);
 
+  /** The page that sent the visitor here (e.g. a scorecard link from an interview email); same-site paths only. */
+  const safeNext = (): string | undefined => {
+    const next = params.get('next');
+    return next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
+  };
+
   /** Signs a member of the active workspace in; an invited user's first sign in accepts the invitation (PRD 3.1). */
   const enter = (email: string): boolean => {
     const st = useStore.getState();
@@ -40,8 +46,7 @@ export function LoginPage() {
     if (member.status === 'Invited') st.acceptInvitation(member.id);
     signInAs(member.id === CURRENT_USER_ID ? undefined : member.id);
     // Back to the page that sent the visitor here (same-site paths only), else the role's start page.
-    const next = params.get('next');
-    navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(member));
+    navigate(safeNext() ?? homeFor(member));
     return true;
   };
 
@@ -89,7 +94,9 @@ export function LoginPage() {
     setLoginError('');
     if (account.workspace.id !== activeWorkspaceId()) {
       setPendingLogin(email);
-      enterWorkspace(account.workspace.id, '/login?resume=1');
+      // The `next` page survives the reload into the other workspace.
+      const next = safeNext();
+      enterWorkspace(account.workspace.id, `/login?resume=1${next ? `&next=${encodeURIComponent(next)}` : ''}`);
       return;
     }
     enter(email);
@@ -100,7 +107,7 @@ export function LoginPage() {
       return;
     }
     signInAs(undefined);
-    navigate('/');
+    navigate(safeNext() ?? '/');
   };
 
   return (

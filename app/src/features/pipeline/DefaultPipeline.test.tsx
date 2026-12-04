@@ -44,20 +44,26 @@ describe('default pipeline (domain)', () => {
     expect(def.automations).toEqual([]);
     expect(def.stageEmails).toEqual({});
     expect(def.stageSla).toMatchObject({ new: 2, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 });
-    expect(INAPPS_PIPELINE.map((st) => jobStageLabel(def, st, 'vi'))).toEqual(['Sàng lọc CV', 'Phỏng vấn HR', 'Bài test / PV kỹ thuật', 'Phỏng vấn quản lý', 'Offer']);
-    expect(INAPPS_PIPELINE.map((st) => jobStageLabel(def, st, 'en'))).toEqual(['CV screening', 'HR interview', 'Test / technical interview', 'Manager interview', 'Offer']);
+    expect(INAPPS_PIPELINE).toEqual(['screening', 'assessment', 'interview', 'final_interview', 'offer']);
+    expect(INAPPS_PIPELINE.map((st) => jobStageLabel(def, st, 'vi'))).toEqual(['Sàng lọc hồ sơ', 'Bài test', 'Phỏng vấn chuyên môn', 'Phỏng vấn quản lý', 'Offer']);
+    expect(INAPPS_PIPELINE.map((st) => jobStageLabel(def, st, 'en'))).toEqual(['Screening', 'Assessment', 'Technical Interview', 'Manager Interview', 'Offer']);
     expect(s().defaultPipeline).toEqual(def);
     expect(jobStages(def)).toEqual(['new', ...INAPPS_PIPELINE, 'hired', 'rejected']);
   });
 
   it('sameSetup treats InApps names in either language and off-board SLA as equal', () => {
     const def = initialDefaultPipeline();
-    const en = { ...def, stageNames: { screening: 'CV screening', interview: 'HR interview', assessment: 'Test / technical interview', final_interview: 'Manager interview' } };
+    const en = { ...def, stageNames: { screening: 'Screening', interview: 'Technical Interview', assessment: 'Assessment', final_interview: 'Manager Interview' } };
     expect(sameSetup(en, def)).toBe(true);
-    expect(sameSetup({ ...def, stageSla: { ...def.stageSla, ai_screening: 9 } }, def)).toBe(true);
+    // No stored names: the standard labels are the InApps names.
+    expect(sameSetup({ ...def, stageNames: {} }, def)).toBe(true);
+    expect(sameSetup({ ...def, stageSla: { ...def.stageSla, custom_1: 9 } }, def)).toBe(true);
     expect(sameSetup({ ...def, stageSla: { ...def.stageSla, screening: 9 } }, def)).toBe(false);
     expect(sameSetup({ ...def, stageEmails: { offer: { template: '', mode: 'ask' } } }, def)).toBe(false);
-    expect(sameSetup(job('job-1'), def)).toBe(false);
+    // A seeded job runs the default as is; job-9 shortened its offer SLA.
+    expect(sameSetup(job('job-1'), def)).toBe(true);
+    expect(sameSetup(job('job-9'), def)).toBe(false);
+    expect(sameSetup({ ...def, pipeline: ['screening', 'interview', 'final_interview', 'offer'] }, def)).toBe(false);
   });
 
   it('only Super Admin and Recruitment Lead may edit the default', () => {
@@ -82,7 +88,7 @@ describe('All jobs picker', () => {
     fireEvent.click(entries[0]);
     const drawer = screen.getByRole('dialog', { name: 'Default pipeline' });
     expect(within(drawer).getAllByTestId(/^col-/).map((el) => el.dataset.testid)).toEqual(['col-new', ...INAPPS_PIPELINE.map((st) => `col-${st}`), 'col-hired', 'col-rejected']);
-    expect(within(drawer).getByLabelText('Name of CV screening')).toHaveValue('CV screening');
+    expect(within(drawer).getByLabelText('Name of Screening')).toHaveValue('Screening');
     // The job-only controls are not offered on the default.
     expect(within(drawer).queryByRole('button', { name: 'Use default pipeline' })).toBeNull();
   });
@@ -103,18 +109,19 @@ describe('editing the default and applying it to jobs', () => {
   const setJob = (id: string, patch: Partial<Job>) => useStore.setState((st) => ({ jobs: st.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) }));
 
   beforeEach(() => {
-    // job-1 stays on the seed's old standard columns (differs from the default, but nobody customized it); job-2 runs
-    // the default; HR customized job-3 (AI Screening, which still holds a card).
+    // job-1 stays on an older save's standard columns (differs from the default, but nobody customized it); job-2 runs
+    // the default; HR customized job-3 with its own column (Phone call, which still holds a card).
+    setJob('job-1', { pipeline: ['screening', 'interview', 'final_interview', 'offer'] });
     setJob('job-2', copySetup(initialDefaultPipeline()));
-    setJob('job-3', { pipeline: ['ai_screening', 'screening', 'interview', 'final_interview', 'offer'], pipelineCustomized: true });
+    setJob('job-3', { pipeline: ['screening', 'custom_1', 'interview', 'final_interview', 'offer'], stageNames: { custom_1: 'Phone call' }, pipelineCustomized: true });
     const app = s().applications.find((a) => a.jobId === 'job-3')!;
-    useStore.setState((st) => ({ applications: st.applications.map((a) => (a.id === app.id ? { ...a, stage: 'ai_screening' } : a)) }));
+    useStore.setState((st) => ({ applications: st.applications.map((a) => (a.id === app.id ? { ...a, stage: 'custom_1' } : a)) }));
   });
 
   const editAndSave = () => {
     render(<PipelineConfigDrawer open onClose={() => {}} />);
     const drawer = screen.getByRole('dialog', { name: 'Default pipeline' });
-    fireEvent.change(within(drawer).getByLabelText('SLA days for CV screening'), { target: { value: '9' } });
+    fireEvent.change(within(drawer).getByLabelText('SLA days for Screening'), { target: { value: '9' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save settings' }));
     return screen.getByRole('dialog', { name: 'Apply to jobs' });
   };
@@ -128,11 +135,12 @@ describe('editing the default and applying it to jobs', () => {
     expect(box(dialog, 'job-3').checked).toBe(false);
     expect(within(within(dialog).getByTestId('apply-job-3')).getByText('Customized')).toBeInTheDocument();
     expect(within(within(dialog).getByTestId('apply-job-1')).queryByText('Customized')).toBeNull();
-    // The seed's own customized examples.
-    expect(within(within(dialog).getByTestId('apply-job-8')).getByText('Customized')).toBeInTheDocument();
-    expect(box(dialog, 'job-8').checked).toBe(false);
-    // Dropping AI Screening would strand a card there: warned, and the column stays until emptied.
-    expect(within(dialog).getByTestId('apply-job-3')).toHaveTextContent(/AI Screening \(1\) still have candidates/);
+    // The seed's own customized example (job-9); job-8 runs the default as is.
+    expect(within(within(dialog).getByTestId('apply-job-9')).getByText('Customized')).toBeInTheDocument();
+    expect(box(dialog, 'job-9').checked).toBe(false);
+    expect(box(dialog, 'job-8').checked).toBe(true);
+    // Dropping Phone call would strand a card there: warned, and the column stays until emptied.
+    expect(within(dialog).getByTestId('apply-job-3')).toHaveTextContent(/Phone call \(1\) still have candidates/);
     expect(within(dialog).getByTestId('apply-job-3')).toHaveTextContent(/stay until empty/);
     const plain = s().jobs.filter((j) => j.status !== 'closed' && !j.pipelineCustomized).length;
     expect(within(dialog).getByRole('button', { name: `Apply to ${plain} jobs` })).toBeInTheDocument();
@@ -158,7 +166,7 @@ describe('editing the default and applying it to jobs', () => {
 
   it('applies the new default to the ticked jobs only, clears their customized marker and toasts the count', () => {
     const before2 = pipelineSetupOf(job('job-2'));
-    const before8 = pipelineSetupOf(job('job-8'));
+    const before9 = pipelineSetupOf(job('job-9'));
     const dialog = editAndSave();
     fireEvent.click(box(dialog, 'job-2'));
     fireEvent.click(box(dialog, 'job-3'));
@@ -173,10 +181,10 @@ describe('editing the default and applying it to jobs', () => {
       expect(job(id).pipelineCustomized).toBeFalsy();
     }
     expect(pipelineSetupOf(job('job-2'))).toEqual(before2);
-    expect(pipelineSetupOf(job('job-8'))).toEqual(before8);
-    expect(job('job-8').pipelineCustomized).toBe(true);
+    expect(pipelineSetupOf(job('job-9'))).toEqual(before9);
+    expect(job('job-9').pipelineCustomized).toBe(true);
     // The stranded card keeps its column on the board.
-    expect(jobStages(job('job-3'), s().applications.filter((a) => a.jobId === 'job-3'))).toContain('ai_screening');
+    expect(jobStages(job('job-3'), s().applications.filter((a) => a.jobId === 'job-3'))).toContain('custom_1');
     expect(toast).toHaveBeenCalledWith(`Default pipeline saved and applied to ${ticked.length} jobs.`);
     expect(s().activities.some((a) => a.type === 'settings_updated' && a.detail.startsWith('Default pipeline'))).toBe(true);
   });
@@ -220,8 +228,10 @@ describe('jobs and the default', () => {
     expect(sameSetup(created, def)).toBe(true);
   });
 
-  it('only job-8 and job-9 start customized in the seed; a new job is not customized', () => {
-    expect(s().jobs.filter((j) => j.pipelineCustomized).map((j) => j.id).sort()).toEqual(['job-8', 'job-9']);
+  it('only job-9 starts customized in the seed (its own offer SLA); every other seeded job runs the default as is', () => {
+    expect(s().jobs.filter((j) => j.pipelineCustomized).map((j) => j.id)).toEqual(['job-9']);
+    const def = defaultPipelineOf(s());
+    expect(s().jobs.filter((j) => !sameSetup(j, def)).map((j) => j.id)).toEqual(['job-9']);
   });
 
   it('saving a job\'s settings with a change marks it customized; a save without changes does not', () => {
@@ -234,12 +244,14 @@ describe('jobs and the default', () => {
     expect(job('job-1').pipelineCustomized).toBeFalsy();
     view.unmount();
     ({ drawer, view } = open());
-    fireEvent.change(within(drawer).getByLabelText('SLA days for New'), { target: { value: '6' } });
+    fireEvent.change(within(drawer).getByLabelText('SLA days for Applied'), { target: { value: '6' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save settings' }));
     expect(job('job-1').pipelineCustomized).toBe(true);
   });
 
   it('saving the InApps process on a job marks it customized', () => {
+    // A job on other columns (an older save's standard ones), so the template changes something.
+    useStore.setState((st) => ({ jobs: st.jobs.map((x) => (x.id === 'job-1' ? { ...x, pipeline: ['screening', 'interview', 'final_interview', 'offer'] } : x)) }));
     const j = job('job-1');
     render(<PipelineConfigDrawer job={j} open onClose={() => {}} />);
     const drawer = screen.getByRole('dialog', { name: esc(j.title) });
@@ -250,14 +262,14 @@ describe('jobs and the default', () => {
   });
 
   it('"Use default pipeline" resets a job to the workspace default and clears its customized marker', () => {
-    useStore.setState((st) => ({ jobs: st.jobs.map((x) => (x.id === 'job-1' ? { ...x, pipelineCustomized: true } : x)) }));
+    useStore.setState((st) => ({ jobs: st.jobs.map((x) => (x.id === 'job-1' ? { ...x, pipeline: ['screening', 'interview', 'final_interview', 'offer'], pipelineCustomized: true } : x)) }));
     const j = job('job-1');
     expect(sameSetup(j, defaultPipelineOf(s()))).toBe(false);
     render(<PipelineConfigDrawer job={j} open onClose={() => {}} />);
     const drawer = screen.getByRole('dialog', { name: esc(j.title) });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Use default pipeline' }));
     const confirm = within(drawer).getByRole('alert');
-    expect(confirm).toHaveTextContent('CV screening → HR interview → Test / technical interview → Manager interview → Offer');
+    expect(confirm).toHaveTextContent('Screening → Assessment → Technical Interview → Manager Interview → Offer');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Apply' }));
     expect(within(drawer).getAllByTestId(/^col-/).map((el) => el.dataset.testid)).toEqual(['col-new', ...INAPPS_PIPELINE.map((st) => `col-${st}`), 'col-hired', 'col-rejected']);
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save settings' }));
@@ -268,8 +280,9 @@ describe('jobs and the default', () => {
   });
 
   it('strandedBy lists only dropped columns that still hold cards', () => {
-    const j = { id: 'x', pipeline: ['ai_screening', 'screening', 'offer'] as Job['pipeline'] };
-    expect(strandedBy(j, initialDefaultPipeline(), [{ jobId: 'x', stage: 'ai_screening' }, { jobId: 'x', stage: 'screening' }, { jobId: 'y', stage: 'ai_screening' }])).toEqual([{ stage: 'ai_screening', n: 1 }]);
+    const j = { id: 'x', pipeline: ['screening', 'custom_2', 'custom_1', 'offer'] as Job['pipeline'] };
+    expect(strandedBy(j, initialDefaultPipeline(), [{ jobId: 'x', stage: 'custom_1' }, { jobId: 'x', stage: 'screening' }, { jobId: 'y', stage: 'custom_1' }])).toEqual([{ stage: 'custom_1', n: 1 }]);
+    expect(strandedBy(j, initialDefaultPipeline(), [{ jobId: 'x', stage: 'screening' }])).toEqual([]);
   });
 });
 

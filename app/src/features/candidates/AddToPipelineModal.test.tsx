@@ -51,7 +51,7 @@ describe('AddToPipelineModal', () => {
     expect(useStore.getState().applications).toHaveLength(2);
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText("Already in this job's pipeline (stage 1st Interview)")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Already in this job's pipeline (stage Technical Interview)")).toBeInTheDocument();
     expect(within(rows[1]).getByText('Added')).toBeInTheDocument();
   });
 
@@ -80,7 +80,7 @@ describe('AddToPipelineModal', () => {
     const search = screen.getByLabelText('Search Talent Pool by name, title or email...');
     fireEvent.change(search, { target: { value: candidates[2].name } });
     expect(screen.getByRole('checkbox', { name: new RegExp(candidates[2].name) })).toBeDisabled();
-    expect(screen.getByText('In pipeline (New)')).toBeInTheDocument();
+    expect(screen.getByText('In pipeline (Applied)')).toBeInTheDocument();
 
     for (const c of candidates.slice(0, 2)) {
       fireEvent.change(search, { target: { value: c.name } });

@@ -240,9 +240,10 @@ describe('JdEditorPage', () => {
     expect(screen.getByText(/6 skills · 6 must-have · 2 nice-to-have · 5 yrs/)).toBeInTheDocument();
     expect(screen.getByText(/Senior Backend Engineer · SaaS, Fintech/)).toBeInTheDocument();
     expect(screen.queryByText(/Still empty: Domain/)).toBeNull();
-    // Three sections only, and the subtitle says so.
+    // Three sections only.
     expect(screen.queryByText(/^4\. /)).toBeNull();
-    expect(screen.getByText(/fill in the 3 sections by hand/)).toBeInTheDocument();
+    // No page description in the app header; the AI box and the manual sections explain themselves.
+    expect(screen.queryByText(/fill in the 3 sections by hand/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
     expect(screen.getByLabelText(/JD Title/)).toHaveValue('My own title');
     expect(screen.getByLabelText('Job title or JD text')).toHaveValue('Senior Backend Engineer');
@@ -335,6 +336,9 @@ describe('JdEditorPage', () => {
     expect(screen.queryByTestId('where')).toBeNull();
     fireEvent.change(screen.getByLabelText(/English Level/), { target: { value: 'Intermediate' } });
     fireEvent.click(screen.getByRole('button', { name: /Save & Match/ }));
+    // The scoring criteria changed on a JD open jobs use: HR is asked about re-scoring before leaving (nothing auto).
+    const ask = screen.queryByRole('dialog', { name: 'Re-score candidates on the new JD?' });
+    if (ask) fireEvent.click(within(ask).getByRole('button', { name: 'Not now' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/jd-matching?jd=jd-2026-002');
     expect(useStore.getState().jds.find((j) => j.id === 'jd-2026-002')).toMatchObject({ status: 'Published', mustHave: ['React 18'], english: 'Intermediate' });
   });

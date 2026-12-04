@@ -45,7 +45,7 @@ describe('dashboardMetrics recruitment KPIs', () => {
     ]);
     const r = dashboardMetrics(s, 'all', NOW).recruitment;
     const reached = Object.fromEntries(r.funnel.map((f) => [f.stage, f.reached]));
-    expect(reached).toMatchObject({ new: 5, ai_screening: 3, screening: 3, interview: 2, offer: 1, hired: 1 });
+    expect(reached).toMatchObject({ new: 5, screening: 3, interview: 2, offer: 1, hired: 1 });
     expect(r.closedOut).toEqual({ rejected: 1, withdrawn: 1 });
     expect(r.topRejectReasons).toEqual([{ reason: 'Thiếu kinh nghiệm', count: 1 }]);
     expect(r.inProgress).toBe(1); // only the one sitting in Screening

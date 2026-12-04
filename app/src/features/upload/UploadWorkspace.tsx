@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCan } from '../../store/session';
+import { AddToPipelineModal } from '../candidates/AddToPipelineModal';
 import { Link } from 'react-router-dom';
 import { Modal } from '../../components/Modal';
 import { BTN_GHOST, BTN_PRIMARY } from '../../components/ui';
@@ -20,6 +22,10 @@ type Props = {
   /** Shown above the queue (Standard's "too many files" notice). */
   notice?: ReactNode;
   lastRun?: RunResult | null;
+  /** The last run's profiles (created or merged), its pending duplicates and its UploadBatch id: "Add this run to a job". */
+  lastRunCandidates?: string[];
+  lastRunPending?: number;
+  lastRunBatch?: string;
   dismissResult?: () => void;
   add: (files: File[]) => void;
   clear: () => void;
@@ -79,7 +85,7 @@ function useWindowFileDrag(onDrop: (files: File[]) => void) {
 }
 
 /** Shared layout for Standard and Bulk (Ultra) upload: a tall dropzone with an entry spotlight, then the queue. */
-export function UploadWorkspace({ mode, rows, running, accept, maxFiles, bulkMaxFiles, notice, lastRun, dismissResult, add, clear, start, resolve, retry, onShowExample }: Props) {
+export function UploadWorkspace({ mode, rows, running, accept, maxFiles, bulkMaxFiles, notice, lastRun, lastRunCandidates = [], lastRunPending = 0, lastRunBatch, dismissResult, add, clear, start, resolve, retry, onShowExample }: Props) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -230,7 +236,7 @@ export function UploadWorkspace({ mode, rows, running, accept, maxFiles, bulkMax
         {notice}
 
         {/* Completion banner */}
-        {lastRun && !running && <ResultBanner result={lastRun} onDismiss={dismissResult} />}
+        {lastRun && !running && <ResultBanner result={lastRun} onDismiss={dismissResult} candidateIds={lastRunCandidates} pending={lastRunPending} batchId={lastRunBatch} />}
 
         {/* Queue */}
         <section className={`${CARD} overflow-hidden`}>
@@ -320,8 +326,12 @@ function MergeConfirm({ row, onCancel, onConfirm }: { row: QueueRow; onCancel: (
 }
 
 /** Shown once a run finishes: what happened, and the next step (open the pool, or resolve rows below). */
-function ResultBanner({ result, onDismiss }: { result: RunResult; onDismiss?: () => void }) {
+function ResultBanner({ result, onDismiss, candidateIds = [], pending = 0, batchId }: {
+  result: RunResult; onDismiss?: () => void; candidateIds?: string[]; pending?: number; batchId?: string;
+}) {
   const t = useT();
+  const [adding, setAdding] = useState(false);
+  const canAdd = useCan()('pipeline.move') && candidateIds.length > 0;
   const { total, created, merged, review, skipped, failed } = result;
   const clean = review === 0 && failed === 0;
   const tone = clean
@@ -338,14 +348,22 @@ function ResultBanner({ result, onDismiss }: { result: RunResult; onDismiss?: ()
           <span className="font-normal text-ink-muted"> · {t(clean ? 'upload.result.allGood' : 'upload.result.needsReview')}</span>
         </p>
         <p className="text-xs text-ink-muted mt-0.5 tabular-nums">{t('upload.result.body', { total, created, merged, review, skipped, failed })}</p>
+        {canAdd && pending > 0 && <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">{t('upload.result.pendingNotAdded', { n: pending })}</p>}
       </div>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        {canAdd && (
+          <button type="button" data-testid="upload-add-to-job" onClick={() => setAdding(true)} className={`${BTN} h-8 bg-primary text-white hover:bg-primary-hover`}>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">playlist_add</span>
+            {t('upload.result.addToJob', { n: candidateIds.length })}
+          </button>
+        )}
         {created + merged > 0 && (
-          <Link to="/candidates" className={`${BTN} h-8 bg-ink dark:bg-white text-white dark:text-ink hover:opacity-90`}>
+          <Link to={batchId ? `/candidates?batch=${encodeURIComponent(batchId)}` : '/candidates'} className={`${BTN} h-8 bg-ink dark:bg-white text-white dark:text-ink hover:opacity-90`}>
             <span className="material-symbols-outlined text-[16px]">groups</span>
             {t('upload.result.openPool')}
           </Link>
         )}
+        {adding && <AddToPipelineModal open candidateIds={candidateIds} onClose={() => setAdding(false)} />}
         {onDismiss && (
           <button onClick={onDismiss} aria-label={t('upload.result.dismiss')} className="size-8 rounded-lg flex items-center justify-center text-ink-muted hover:bg-black/5 dark:hover:bg-white/10">
             <span className="material-symbols-outlined text-[18px]">close</span>

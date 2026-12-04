@@ -7,7 +7,7 @@ import { useStore } from '../../store/store';
 
 /**
  * An activity's detail line as people read it: stage moves name the columns the way the board does
- * ("HR Screening → 1st Interview", the job's own names first) instead of the stored ids; the common English lines
+ * ("Screening → Assessment", the job's own names first) instead of the stored ids; the common English lines
  * (emails, interviews, rounds, pool adds) in the UI language; anything else as logged.
  */
 export function useActivityDetail(): (a: Activity) => string {

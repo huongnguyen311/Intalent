@@ -7,7 +7,9 @@ import { useLang } from '../i18n/i18n';
 export type Back = { label: string; onClick: () => void };
 type Props = { title: string; subtitle?: string; actions?: ReactNode; back?: Back };
 
-export function Header({ title, subtitle, actions, back }: Props) {
+export function Header({ title, subtitle: rawSubtitle, actions, back }: Props) {
+  // The app keeps headers to the page title (descriptions under it read as noise); the mockup fixture keeps its subtitles.
+  const subtitle = isFixtureMode() ? rawSubtitle : undefined;
   return (
     <header className="h-16 bg-white dark:bg-dark-surface border-b border-line dark:border-dark-raised px-8 flex items-center justify-between shrink-0">
       <div className="flex items-center gap-3">

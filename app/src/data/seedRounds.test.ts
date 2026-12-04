@@ -51,7 +51,8 @@ describe('InApps demo rounds (job-8 / job-9)', () => {
         }
         // Every stage passed is in the history, in order, and entered after the previous one.
         const stages = a.history.map((h) => h.stage);
-        if (stages.includes('interview')) expect(stages.slice(0, 3)).toEqual(['new', 'screening', 'interview']);
+        if (stages.includes('assessment')) expect(stages.slice(0, 3)).toEqual(['new', 'screening', 'assessment']);
+        if (stages.includes('interview')) expect(stages.slice(0, 4)).toEqual(['new', 'screening', 'assessment', 'interview']);
         const times = a.history.map((h) => Date.parse(h.at));
         expect([...times].sort((x, y) => x - y)).toEqual(times);
         expect(a.stageEnteredAt).toBe(a.history[a.history.length - 1].at);
@@ -96,21 +97,22 @@ describe('InApps demo rounds (job-8 / job-9)', () => {
     });
   }
 
-  it('exactly one HR-interview card waits for its result: a recent, scored round and nothing later booked', () => {
+  it('exactly one Assessment card waits for its result: a recent, scored test and nothing later booked', () => {
     const now = TIMES[0];
     const s = seedAt(now);
-    const waiting = demo(s).filter((a) => a.stage === 'interview' && (a.interviews ?? []).some((iv) => iv.stage === 'interview' && iv.status === 'done' && !iv.result));
+    const waiting = demo(s).filter((a) => a.stage === 'assessment' && (a.interviews ?? []).some((iv) => iv.stage === 'assessment' && iv.status === 'done' && !iv.result));
     expect(waiting).toHaveLength(1);
     const [card] = waiting;
     expect(card.interviews!.filter((iv) => iv.status === 'scheduled')).toEqual([]);
     expect(card.interviews![0].scorecards.length).toBeGreaterThan(0);
-    // Entered HR a couple of working days ago, not a week.
+    // Entered Assessment a couple of working days ago, not a week.
     expect(daysInStage(card, now)).toBeLessThanOrEqual(3);
-    // The other cards that passed HR moved on: Đạt recorded, in the test column with the move in their history.
-    const passed = demo(s).filter((a) => a.stage === 'assessment');
+    // The card that passed its test moved on: Đạt recorded, in Technical Interview with the move in its history.
+    const passed = demo(s).filter((a) => a.stage === 'interview');
+    expect(passed.length).toBeGreaterThan(0);
     for (const a of passed) {
-      expect(a.interviews!.find((iv) => iv.stage === 'interview')!.result?.outcome).toBe('pass');
-      expect(a.history.map((h) => h.stage)).toEqual(['new', 'screening', 'interview', 'assessment']);
+      expect(a.interviews!.find((iv) => iv.stage === 'assessment')!.result?.outcome).toBe('pass');
+      expect(a.history.map((h) => h.stage)).toEqual(['new', 'screening', 'assessment', 'interview']);
     }
   });
 
@@ -132,10 +134,11 @@ describe('InApps demo rounds (job-8 / job-9)', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('job-9 has no AI-screening card, so no ghost column or pass-rate row', () => {
+  it('no seeded card uses AI Screening or Withdrawn, so no ghost column or pass-rate row', () => {
     const s = seedAt(TIMES[0]);
-    expect(demo(s).some((a) => a.stage === 'ai_screening' || a.history.some((h) => h.stage === 'ai_screening'))).toBe(false);
-    expect(passRateReport(s.applications, s.jobs, 'job-9').map((r) => r.stage)).not.toContain('ai_screening');
+    const off: string[] = ['ai_screening', 'withdrawn'];
+    expect(s.applications.some((a) => off.includes(a.stage) || a.history.some((h) => off.includes(h.stage)))).toBe(false);
+    expect(passRateReport(s.applications, s.jobs, 'job-9').map((r) => r.stage as string)).not.toContain('ai_screening');
   });
 
   it('activities and emails of a card follow its new timeline', () => {

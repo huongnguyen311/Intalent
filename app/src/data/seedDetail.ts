@@ -373,79 +373,102 @@ const scorecard = (by: string, at: number, k: number, recommendation: Recommenda
 });
 
 /**
- * Interview-stage cards rotate through four situations: a passed phone screen with the technical round coming
- * up, a finished round still waiting for one panel member's scorecard, a cancelled-and-rebooked round, and a
- * round later today. The Interviewer account (u-quang) sits on all of them, so "My interviews" is full.
+ * Assessment cards rotate through three situations: the test booked for the coming days, a test marked "yes" that
+ * waits for the move on, and a test sat but still waiting for the Interviewer's (u-quang) marking.
  */
-function interviewRounds(a: Application, k: number, now: number): Interview[] {
+function assessmentRounds(a: Application, k: number, now: number): Interview[] {
+  const entered = Date.parse(a.stageEnteredAt);
+  const mid = Math.floor((entered + now) / 2);
+  const test = { id: `int-${a.id}-1`, round: 'Assessment', stage: 'assessment' as const, durationMin: 90, mode: 'online' as const,
+    place: 'https://meet.example.com/intalent', interviewers: ['u-quang'], createdBy: a.addedBy, scorecards: [] as Scorecard[] };
+  switch (k % 3) {
+    case 0: return [{ ...test, at: localHour(now + DAY * (1 + (k % 2)) + 2 * HOUR), status: 'scheduled' }];
+    case 1: return [{ ...test, at: localHour(mid), status: 'done',
+      scorecards: [scorecard('u-quang', Math.min(now, mid + 2 * HOUR), k, 'yes', 'Test passed: clean solution with tests. Ready for the technical interview.')] }];
+    default: return [{ ...test, at: localHour(mid), status: 'done' }];
+  }
+}
+
+/**
+ * Technical Interview cards rotate through four situations: a passed test with the technical round coming up, a
+ * finished technical round still waiting for one panel member's scorecard (nothing later booked before the decision),
+ * a cancelled-and-rebooked round, and a round later today. The Interviewer account (u-quang) sits on all of
+ * them, so "My interviews" is full.
+ */
+function interviewRounds(a: Application, k: number, now: number, manager: string): Interview[] {
   const entered = Date.parse(a.stageEnteredAt);
   const mid = Math.floor((entered + now) / 2);
   const lead = a.interviews?.[0]?.interviewers[0] ?? 'u-huy';
   const panel = (...ids: string[]) => [...new Set(ids)];
   const base = { durationMin: 60, createdBy: a.addedBy, scorecards: [] as Scorecard[] };
+  const tech = { ...base, round: 'Technical Interview', stage: 'interview' as const };
   const id = (n: number) => `int-${a.id}-${n}`;
   const meet = 'https://meet.example.com/intalent';
   switch (k % 4) {
-    case 0:
+    case 0: {
+      // The test was marked before the card moved into Technical Interview.
+      const testAt = entered - 5 * HOUR;
       return [
-        { ...base, id: id(1), round: 'HR screening call', at: localHour(mid), durationMin: 30, mode: 'phone', place: '', interviewers: [a.addedBy], status: 'done',
-          scorecards: [scorecard(a.addedBy, Math.min(now, mid + HOUR), k, 'yes', 'Motivated, salary expectation in range. Move to technical round.')] },
-        { ...base, id: id(2), round: 'Technical interview', at: localHour(now + DAY * (1 + (k % 3)) + 2 * HOUR), mode: 'online', place: meet,
+        { ...base, id: id(1), round: 'Assessment', stage: 'assessment', at: localHour(testAt), durationMin: 90, mode: 'online', place: meet, interviewers: ['u-quang'], status: 'done',
+          scorecards: [scorecard('u-quang', testAt + 2 * HOUR, k, 'yes', 'Test passed: solid fundamentals. Move to the technical interview.')],
+          result: { outcome: 'pass', by: a.addedBy, at: iso(testAt + 3 * HOUR) } },
+        { ...tech, id: id(2), at: localHour(now + DAY * (1 + (k % 3)) + 2 * HOUR), mode: 'online', place: meet,
           interviewers: panel(lead, 'u-quang', 'u-hoa'), status: 'scheduled' },
       ];
+    }
     case 1:
       return [
-        { ...base, id: id(1), round: 'Technical interview', at: localHour(mid), mode: 'onsite', place: 'Meeting room 2',
-          interviewers: ['u-quang', 'u-nam'], status: 'done',
-          scorecards: [scorecard('u-nam', Math.min(now, mid + 2 * HOUR), k, k % 8 === 1 ? 'strong_yes' : 'yes', 'Good system design answers; a bit quiet in the live coding part.')] },
-        { ...base, id: id(2), round: 'Final interview', at: localHour(now + DAY * (2 + (k % 3)) + 4 * HOUR), mode: 'onsite', place: 'Meeting room 1',
-          interviewers: ['u-nam'], status: 'scheduled' },
+        { ...tech, id: id(1), at: localHour(mid), mode: 'onsite', place: 'Meeting room 2',
+          interviewers: panel('u-quang', manager), status: 'done',
+          scorecards: [scorecard(manager, Math.min(now, mid + 2 * HOUR), k, k % 8 === 1 ? 'strong_yes' : 'yes', 'Good system design answers; a bit quiet in the live coding part.')] },
       ];
     case 2:
       return [
-        { ...base, id: id(1), round: 'Technical interview', at: localHour(entered + DAY), mode: 'onsite', place: 'Meeting room 3',
+        { ...tech, id: id(1), at: localHour(entered + DAY), mode: 'onsite', place: 'Meeting room 3',
           interviewers: panel(lead, 'u-quang'), status: 'cancelled' },
-        { ...base, id: id(2), round: 'Technical interview', at: localHour(now + 2 * DAY + 3 * HOUR), mode: 'online', place: meet,
+        { ...tech, id: id(2), at: localHour(now + 2 * DAY + 3 * HOUR), mode: 'online', place: meet,
           interviewers: panel(lead, 'u-quang'), status: 'scheduled' },
       ];
     default:
       return [
-        { ...base, id: id(1), round: 'Technical interview', at: localHour(now + 3 * HOUR), mode: 'online', place: meet,
+        { ...tech, id: id(1), at: localHour(now + 3 * HOUR), mode: 'online', place: meet,
           interviewers: panel('u-quang', lead), status: 'scheduled' },
       ];
   }
 }
 
 /**
- * 2nd-interview cards: the technical round is behind them (scored, or still waiting on the Interviewer) and the
- * final round with the hiring manager is today, tomorrow or next week, so "My interviews" has both halves filled.
+ * Manager Interview cards: the technical round is behind them (scored, or still waiting on the Interviewer) and the
+ * round with the job's hiring manager is today, tomorrow or next week, so "My interviews" has both halves filled.
  */
-function finalRounds(a: Application, k: number, now: number): Interview[] {
+function finalRounds(a: Application, k: number, now: number, manager: string): Interview[] {
   const base = { durationMin: 60, createdBy: a.addedBy, scorecards: [] as Scorecard[] };
   const id = (n: number) => `int-${a.id}-${n}`;
   const tech = Date.parse(localHour(now - DAY * (3 + k)));
   const scored = k % 2 === 0;
   const upcoming = [now + 2 * HOUR, now + DAY + HOUR, now + 6 * DAY, now + 2 * DAY + 5 * HOUR][k % 4];
   return [
-    { ...base, id: id(1), round: 'Technical interview', at: localHour(tech), mode: k % 2 ? 'onsite' : 'online',
+    { ...base, id: id(1), round: 'Technical Interview', stage: 'interview', at: localHour(tech), mode: k % 2 ? 'onsite' : 'online',
       place: k % 2 ? 'Meeting room 2' : 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-huy', 'u-hoa'], status: 'done',
       scorecards: [
         scorecard('u-huy', tech + 2 * HOUR, k, 'yes', 'Clear on fundamentals; asked good questions about the team.'),
         // The Super Admin sat in too: scored half of them, so their own "My interviews" shows both states.
         ...(k % 2 ? [scorecard('u-hoa', tech + 4 * HOUR, k + 2, 'yes', 'Good culture fit; salary expectation within budget.')] : []),
         ...(scored ? [scorecard('u-quang', tech + 3 * HOUR, k + 1, k % 4 === 0 ? 'strong_yes' : 'yes', 'Strong debugging; solid on testing and code review habits.')] : []),
-      ] },
-    { ...base, id: id(2), round: 'Final interview', at: localHour(upcoming), mode: k % 3 === 2 ? 'phone' : 'onsite',
-      place: k % 3 === 2 ? '' : 'Meeting room 1', interviewers: ['u-nam', 'u-quang', 'u-hoa'], status: 'scheduled' },
+      ],
+      // Passed (Đạt) on the panel's first cards, which moved the card on to the Manager Interview.
+      result: { outcome: 'pass', by: a.addedBy, at: iso(tech + 5 * HOUR) } },
+    { ...base, id: id(2), round: 'Manager Interview', stage: 'final_interview', at: localHour(upcoming), mode: k % 3 === 2 ? 'phone' : 'onsite',
+      place: k % 3 === 2 ? '' : 'Meeting room 1', interviewers: [...new Set([manager, 'u-hoa'])], status: 'scheduled' },
   ];
 }
 
-/** Candidates turned down after interviewing keep the round and the "no" scorecards that led to it. */
+/** Candidates turned down after the Technical Interview keep the round and the "no" scorecards that led to it. */
 function rejectedRounds(a: Application, k: number): Interview[] {
   const at = Date.parse(localHour(Date.parse(a.stageEnteredAt) - 2 * DAY));
   const strong = k % 2 === 1;
   return [{
-    id: `int-${a.id}-1`, round: 'Technical interview', at: localHour(at), durationMin: 60, mode: 'online',
+    id: `int-${a.id}-1`, round: 'Technical Interview', stage: 'interview', at: localHour(at), durationMin: 60, mode: 'online',
     place: 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-nam', 'u-hoa'], status: 'done', createdBy: a.addedBy,
     scorecards: [
       { ...scorecard('u-hoa', at + HOUR, k, 'no', 'Agree with the panel: not ready for this level yet.'), scores: { technical: 2, communication: 3, problem: 2, culture: 3 } },
@@ -505,6 +528,7 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
   // Pass 1: shape each application.
   const portal = new Set(s.users.flatMap((u) => (u.candidateId ? [u.candidateId] : [])));
   let ivK = 0;
+  let testK = 0;
   let finalK = 0;
   let rejK = 0;
   let offerK = 0;
@@ -520,9 +544,13 @@ export function withFlowDetail(s: DemoState, now: number): DemoState {
     if (a.stage === 'rejected' && a.rejectedReason) {
       next = { ...next, history: next.history.map((h, n) => (n === next.history.length - 1 ? { ...h, note: a.rejectedReason } : h)) };
     }
-    if (a.stage === 'interview') next = { ...next, interviews: interviewRounds(a, ivK++, now) };
-    if (a.stage === 'final_interview') next = { ...next, interviews: finalRounds(a, finalK++, now) };
-    if (a.stage === 'rejected' && !a.interviews?.length && rejK++ % 3 !== 2) next = { ...next, interviews: rejectedRounds(a, rejK) };
+    const manager = job?.hiringManager ?? 'u-nam';
+    if (a.stage === 'assessment') next = { ...next, interviews: assessmentRounds(a, testK++, now) };
+    if (a.stage === 'interview') next = { ...next, interviews: interviewRounds(a, ivK++, now, manager) };
+    if (a.stage === 'final_interview') next = { ...next, interviews: finalRounds(a, finalK++, now, manager) };
+    // Only a card that reached the Technical Interview was turned down in one.
+    const interviewed = a.history.some((h) => h.stage === 'interview');
+    if (a.stage === 'rejected' && interviewed && !a.interviews?.length && rejK++ % 3 !== 2) next = { ...next, interviews: rejectedRounds(a, rejK) };
     // A candidate with a portal login always has a sent offer, so the demo can accept or decline it from /me.
     if (a.offer) next = { ...next, offer: offerFor(a, job, a.stage !== 'offer' ? offerK : portal.has(a.candidateId) ? 1 : offerK++, now) };
     return next;

@@ -1,7 +1,8 @@
 import { useStageName } from './jobStageContext';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../components/Modal';
-import { REJECT_CODES } from '../../domain/pipelineConfig';
+import { candidateLeft, REJECT_CODES } from '../../domain/pipelineConfig';
+import { shortDate } from '../../domain/hiring';
 import type { RejectCode, Stage } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 import { FIELD } from '../../components/ui';
@@ -26,6 +27,10 @@ type Props = {
   /** "Cancel N upcoming interviews" (controlled by the caller, ticked by default). */
   cancelUpcoming?: boolean;
   onCancelUpcomingChange?: (on: boolean) => void;
+  /** Moving a rejected candidate back into the process: a reason is required; `mailedAt` = the rejection email already went out. */
+  reopen?: { mailedAt?: string };
+  /** The user cannot email candidates (Hiring Manager): say who decides on the rejection email. */
+  noEmailRight?: boolean;
   onCancel: () => void;
   onConfirm: (note: string, notify: boolean, code?: RejectCode, schedule?: boolean) => void;
 };
@@ -35,7 +40,7 @@ type Props = {
  * Every stage move asks for a note (optional). Rejecting asks for a reason category, plus a note when the category is "Other".
  * `name` may be a single candidate or "N candidates" for a bulk move. Cancel leaves the cards where they were.
  */
-export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask', emailTemplate, canSchedule = false, scheduleDefault = false, upcoming = [], upcomingCount, cancelUpcoming = true, onCancelUpcomingChange, onCancel, onConfirm }: Props) {
+export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask', emailTemplate, canSchedule = false, scheduleDefault = false, upcoming = [], upcomingCount, cancelUpcoming = true, onCancelUpcomingChange, reopen, noEmailRight, onCancel, onConfirm }: Props) {
   const t = useT();
   const label = useStageName();
   const [note, setNote] = useState('');
@@ -52,7 +57,12 @@ export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask'
   }, [open, emailMode, scheduleDefault]);
   const trimmed = note.trim();
   const reject = to === 'rejected';
-  const blocked = reject && (!code || (code === 'other' && !trimmed));
+  const blocked = (reject && (!code || (code === 'other' && !trimmed))) || (!!reopen && !trimmed);
+  // The candidate left on their own (declined the offer, withdrew): no rejection email unless HR ticks it.
+  const pickCode = (c: RejectCode | '') => {
+    setCode(c);
+    if (c && candidateLeft(c)) setNotify(false);
+  };
 
   return (
     <Modal
@@ -62,7 +72,7 @@ export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask'
       footer={
         <>
           {/* Say what still blocks Reject instead of only greying the button out. */}
-          {blocked && <span className="mr-auto text-xs text-ink-muted">{t(!code ? 'pipeline.reject.needCode' : 'pipeline.reject.needReason')}</span>}
+          {blocked && <span className="mr-auto text-xs text-ink-muted">{t(reopen ? 'pipeline.reopen.needReason' : !code ? 'pipeline.reject.needCode' : 'pipeline.reject.needReason')}</span>}
           <button onClick={onCancel} className="px-4 py-2 text-sm font-medium border border-line dark:border-dark-line text-ink dark:text-white rounded-lg hover:border-primary/50 transition-colors">
             {t('common.cancel')}
           </button>
@@ -85,26 +95,33 @@ export function MoveDialog({ open, name, to, canEmail = false, emailMode = 'ask'
         {reject && (
           <div className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-ink-muted"><label htmlFor="reject-code">{t('pipeline.reject.category')}</label><span aria-hidden="true" className="text-red-500"> *</span></span>
-            <select id="reject-code" className={FIELD} value={code} onChange={(e) => setCode(e.target.value as RejectCode | '')}>
+            <select id="reject-code" className={FIELD} value={code} onChange={(e) => pickCode(e.target.value as RejectCode | '')}>
               <option value="">{t('pipeline.reject.pick')}</option>
               {REJECT_CODES.map((c) => <option key={c} value={c}>{t(`reject.${c}`)}</option>)}
             </select>
           </div>
         )}
+        {reopen?.mailedAt && (
+          <p role="alert" className="rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">
+            {t('pipeline.reopen.mailed', { date: shortDate(reopen.mailedAt.slice(0, 10)) })}
+          </p>
+        )}
         <div className="flex flex-col gap-1">
+          {reopen && <span className="text-xs font-semibold text-ink-muted"><label htmlFor="move-note">{t('pipeline.reopen.reason')}</label><span aria-hidden="true" className="text-red-500"> *</span></span>}
           {/* Move: no visible label, the placeholder says what to write; screen readers still get "Note". */}
           {reject && <span className="text-xs font-semibold text-ink-muted"><label htmlFor="move-note">{t(code === 'other' ? 'pipeline.reject.reason' : 'pipeline.reject.detail')}</label>{code === 'other' && <span aria-hidden="true" className="text-red-500"> *</span>}</span>}
           <textarea
             id="move-note"
-            aria-label={reject ? undefined : t('pipeline.move.note')}
+            aria-label={reject || reopen ? undefined : t('pipeline.move.note')}
             rows={3}
             autoFocus
             className={FIELD}
-            placeholder={t(reject ? 'pipeline.reject.placeholder' : 'pipeline.move.placeholder')}
+            placeholder={t(reject ? 'pipeline.reject.placeholder' : reopen ? 'pipeline.reopen.placeholder' : 'pipeline.move.placeholder')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
+        {reject && noEmailRight && <p className="text-xs text-ink-muted">{t('pipeline.reject.recruiterMails')}</p>}
         {canEmail && (
           <div className="flex flex-col gap-0.5">
             <label className="flex items-center gap-2 text-sm cursor-pointer">

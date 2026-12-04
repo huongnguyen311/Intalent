@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useRescorePrompt } from './useRescorePrompt';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { canEditJd } from '../../domain/permissions';
 import { useMe } from '../../store/session';
@@ -145,6 +146,7 @@ function Editor({ jd }: { jd?: Jd }) {
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [form, setForm] = useState<Form>(() => formOf(jd, today, taxonomy));
   const [touched, setTouched] = useState(false);
+  const rescore = useRescorePrompt();
   const [source, setSource] = useState('');
   // What the form was last filled from; the AI card folds into a slim bar until the user starts over.
   // The last AI fill: where it came from, what it filled per section, and the form before it (for Undo).
@@ -286,6 +288,7 @@ function Editor({ jd }: { jd?: Jd }) {
     const input = toInput(form);
     const { createJd, updateJd } = useStore.getState();
     let saved: Jd;
+    const before = jd ? useStore.getState().jds.find((j) => j.id === jd.id)?.criteriaChangedAt : undefined;
     if (jd) {
       updateJd(jd.id, input);
       saved = { ...jd, ...input };
@@ -296,8 +299,13 @@ function Editor({ jd }: { jd?: Jd }) {
       toast(t('jds.toast.created', { code: saved.code }));
     }
     setTouched(false);
-    if (returnTo && kind !== 'match') return navigate(`${returnTo}?fromJd=${saved.id}`, { replace: true });
-    navigate(kind === 'match' ? `/jd-matching?jd=${saved.id}` : `/jds/${saved.id}`, { replace: true });
+    const go = () => {
+      if (returnTo && kind !== 'match') return navigate(`${returnTo}?fromJd=${saved.id}`, { replace: true });
+      navigate(kind === 'match' ? `/jd-matching?jd=${saved.id}` : `/jds/${saved.id}`, { replace: true });
+    };
+    // Changed scoring criteria on a JD that open jobs use: ask before leaving whether to re-score their candidates.
+    if (jd) rescore.afterSave(jd.id, before, go);
+    else go();
   };
 
   const select = (id: string, value: string, onChange: (v: string) => void, opts: string[], label = (o: string) => o) => (
@@ -546,6 +554,7 @@ function Editor({ jd }: { jd?: Jd }) {
           </Section>
         </div>
       </div>
+      {rescore.dialog}
     </AppLayout>
   );
 }

@@ -158,8 +158,18 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
   const allApps = useStore((s) => s.applications);
   const allCandidates = useStore((s) => s.candidates);
   // `?app=<id>` (from the to-do list) opens that application's drawer.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(() => params.get('app'));
+  // A to-do picked from the bell while this board is already open changes only the query: open that drawer too.
+  const appParam = params.get('app');
+  useEffect(() => {
+    if (appParam) setOpenId(appParam);
+  }, [appParam]);
+  // Closing drops `?app` so the same to-do opens the drawer again next time.
+  const closeDrawer = () => {
+    setOpenId(null);
+    if (params.has('app')) setParams((p) => { const n = new URLSearchParams(p); n.delete('app'); return n; }, { replace: true });
+  };
   const [activeId, setActiveId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
 
@@ -322,7 +332,7 @@ function BoardInner({ job, jobs, filter, view = 'kanban', sort = 'board', onConf
       )}
       {drawerJob && (
         <JobStageProvider job={drawerJob}>
-          <ApplicationDrawer appId={openId} job={drawerJob} onClose={() => setOpenId(null)} onMove={move} />
+          <ApplicationDrawer appId={openId} job={drawerJob} onClose={closeDrawer} onMove={move} />
         </JobStageProvider>
       )}
       {dialog}

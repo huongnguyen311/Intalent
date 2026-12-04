@@ -1,5 +1,6 @@
 import { jdRequirements } from './jdExtract';
 import { estimateYears, scoreCandidate, WEIGHTS, type Requirements } from './scoring';
+import { isEnded } from './stages';
 import { fold, hasToken } from './techVocab';
 import type { AiCriterion, AiEvaluation, AiFinding, AiQuestion, Application, Candidate, Jd, Job, TaxonomyItem } from './types';
 
@@ -110,4 +111,17 @@ export function aiRank(app: Pick<Application, 'aiEvaluations'>): number {
 /** Highest latest score first; applications without a usable score keep their order, last. */
 export function sortByAiScore<T extends Pick<Application, 'aiEvaluations'>>(apps: T[]): T[] {
   return [...apps].sort((a, b) => aiRank(b) - aiRank(a));
+}
+
+/**
+ * The latest score was made before the JD's scoring criteria last changed ("scored on the old JD"). Only applications
+ * still in the process carry it: re-scoring skips hired / rejected / handed-off ones, so they would keep it forever.
+ */
+export function scoredOnOldJd(
+  app: Pick<Application, 'aiEvaluations' | 'aiPending' | 'stage' | 'handoff'>,
+  jd: Pick<Jd, 'criteriaChangedAt'> | undefined,
+): boolean {
+  if (app.handoff || isEnded(app.stage)) return false;
+  const e = latestEvaluation(app);
+  return !!e && !app.aiPending && !!jd?.criteriaChangedAt && e.at < jd.criteriaChangedAt;
 }

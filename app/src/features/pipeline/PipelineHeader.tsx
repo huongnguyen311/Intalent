@@ -129,7 +129,7 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
           className="h-9 px-4 rounded-full bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[20px]">person_add</span>
-          {t('pipeline.addFromPool')}
+          {t('pipeline.addShort')}
         </button>
       )}
       {canAdd && <AddToPipelineModal open={addOpen} jobId={job?.id} onClose={() => setAddOpen(false)} />}

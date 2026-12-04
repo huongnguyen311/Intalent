@@ -96,12 +96,13 @@ export const TAGS = ['referral', 'remote-ok', 'fast-track', 'onsite-ready', 'jap
 
 export const GROUPS = ['Dedicated team bench', 'Japan market (JLPT N3+)', 'Client-facing seniors', 'Marketing arm'];
 
+/** Seeded rejections: the reason group HR must pick (shown translated) plus the free-text detail. */
 export const REJECT_REASONS = [
-  'English not sufficient for client calls',
-  'Salary above project budget',
-  'Accepted another offer',
-  'Not enough relevant experience',
-];
+  { code: 'english', note: 'English not sufficient for client calls' },
+  { code: 'salary', note: 'Salary above project budget' },
+  { code: 'withdrew', note: 'Accepted another offer' },
+  { code: 'experience', note: 'Not enough relevant experience' },
+] as const;
 
 export const COMMENTS = [
   'Clear English; comfortable leading a call with the client.',

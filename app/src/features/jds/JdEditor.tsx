@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRescorePrompt } from './useRescorePrompt';
 import { Drawer } from '../../components/Drawer';
 import { toast } from '../../components/Toast';
 import { AiTextField } from '../../components/AiTextField';
@@ -38,6 +39,7 @@ export function JdEditor({ open, jd, onClose, onSaved }: Props) {
   const [mustHave, setMustHave] = useState<string[] | undefined>();
   const [publish, setPublish] = useState(false);
   const [error, setError] = useState('');
+  const rescore = useRescorePrompt();
 
   useEffect(() => {
     if (!open) return;
@@ -74,9 +76,12 @@ export function JdEditor({ open, jd, onClose, onSaved }: Props) {
     const fields = { title, client, domains: list(domains), skills: list(skills), body, skillsExperience: skillsExperience.trim(), ...(mustHave ? { mustHave } : {}) };
     const { createJd, updateJd } = useStore.getState();
     if (jd) {
+      const before = useStore.getState().jds.find((j) => j.id === jd.id)?.criteriaChangedAt;
       updateJd(jd.id, fields);
       toast(t('jds.toast.saved'));
       onSaved?.({ ...jd, ...fields });
+      rescore.afterSave(jd.id, before, onClose);
+      return;
     } else {
       const created = createJd({ ...fields, status: publish ? 'Published' : 'Draft' });
       toast(t('jds.toast.created', { code: created.code }));
@@ -131,6 +136,7 @@ export function JdEditor({ open, jd, onClose, onSaved }: Props) {
           <button type="button" onClick={save} className={BTN_PRIMARY}>{t('jds.editor.save')}</button>
         </div>
       </div>
+      {rescore.dialog}
     </Drawer>
   );
 }

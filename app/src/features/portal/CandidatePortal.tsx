@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { candidateLeft } from '../../domain/pipelineConfig';
 import { Link, Navigate } from 'react-router-dom';
 import { interviewTime, nextInterview } from '../../domain/hiring';
 import { jobsForCandidate } from '../../domain/jobsForYou';
@@ -232,7 +233,7 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
                       <p className="font-semibold truncate">{job?.title ?? a.jobId}</p>
                       <p className="text-xs text-ink-muted">{t('careers.status.appliedOn', { date: fmt(a.addedAt) })}</p>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-primary/10 text-primary-ink text-xs font-bold shrink-0">{t(`careers.stage.${a.stage}`)}</span>
+                    <span className="px-3 py-1 rounded-full bg-primary/10 text-primary-ink text-xs font-bold shrink-0">{t(`careers.stage.${a.stage === 'rejected' && candidateLeft(a.rejectedCode) ? 'withdrawn' : a.stage}`)}</span>
                   </div>
                   {iv && (
                     <p className="mt-2 text-sm rounded-lg bg-violet-50 text-violet-700 px-3 py-2">

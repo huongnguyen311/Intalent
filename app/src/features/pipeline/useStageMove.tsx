@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from '../../components/Toast';
-import { EMAIL_LANG, interviewTime, localStamp, stageEmail, templateName } from '../../domain/hiring';
+import { EMAIL_LANG, interviewTime, localStamp, stageEmail, TEMPLATE, templateName } from '../../domain/hiring';
 import { can } from '../../domain/permissions';
 import { jobStageLabel } from '../../domain/pipelineConfig';
 import { isInterviewStage, leavesProcess, roundLabel, upcomingRounds } from '../../domain/rounds';
@@ -31,6 +31,7 @@ export function useStageMove() {
   const candidates = useStore((s) => s.candidates);
   const jobs = useStore((s) => s.jobs);
   const prompts = useStore((s) => s.prompts);
+  const emails = useStore((s) => s.emails);
   const jobOf = (appId: string) => jobs.find((j) => j.id === applications.find((a) => a.id === appId)?.jobId);
   const stageLabel = (to: Stage, appId: string) => jobStageLabel(jobOf(appId), to, lang);
 
@@ -123,6 +124,11 @@ export function useStageMove() {
     ? upcomingOf(pendingApp.id).map((iv) => `${roundLabel(iv, pendingJob, lang)} · ${interviewTime(iv.at, lang)}`)
     : [];
   const upcomingCount = leaving ? pending.appIds.reduce((n, id) => n + upcomingOf(id).length, 0) : 0;
+  // Re-opening rejected candidates needs a reason; warn when they were already sent the rejection email.
+  const reopening = !!pending && pending.to !== 'rejected' && pending.appIds.some((id) => appOf(id)?.stage === 'rejected');
+  const mailedAt = reopening
+    ? emails.filter((e) => pending.appIds.includes(e.applicationId ?? '') && e.templateId === TEMPLATE.rejection).map((e) => e.at).sort().pop()
+    : undefined;
   const dialogEl = (
     <MoveDialog
       open={!!pending}
@@ -137,6 +143,8 @@ export function useStageMove() {
       upcomingCount={upcomingCount}
       cancelUpcoming={cancelUpcoming}
       onCancelUpcomingChange={setCancelUpcoming}
+      reopen={reopening ? { mailedAt } : undefined}
+      noEmailRight={!can(currentUser(), 'email.send')}
       onCancel={() => setPending(null)}
       onConfirm={confirm}
     />  );

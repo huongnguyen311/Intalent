@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeed, SEED_BASE_TIME } from '../data/seed';
 import { INAPPS_DEMO_JOBS } from '../data/seedRounds';
-import type { Application, DemoState, Interview } from '../domain/types';
+import { jobStages } from '../domain/pipelineConfig';
+import type { Application, DemoState, Interview, Stage } from '../domain/types';
 import { INAPPS_ROUNDS_BACKFILL, INAPPS_ROUNDS_FIX_BACKFILL, INAPPS_ROUNDS_HR_BACKFILL } from './backfills';
-import { PERSIST_KEY, PERSIST_VERSION } from './persist';
+import { PERSIST_KEY, PERSIST_VERSION, persistOptions } from './persist';
+import { workspaceKey } from './platform';
+import { removeAiScreening } from './removeAiScreening';
 import { createDemoStore } from './store';
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
@@ -18,6 +21,8 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
   };
 }
 
+/** AI Screening is no stage any more; only an old save can still hold it. */
+const AI_SCREENING = 'ai_screening' as unknown as Stage;
 const inDemoJob = (a: Pick<Application, 'jobId'>) => INAPPS_DEMO_JOBS.includes(a.jobId);
 
 /** A save from before the InApps rounds: job-8/9 on the default columns, cards with the old seed's history and rounds. */
@@ -53,11 +58,11 @@ describe('InApps rounds backfill', () => {
     const { store, storage } = load(oldSave());
     const s = store.getState();
     const job8 = s.jobs.find((j) => j.id === 'job-8')!;
-    expect(job8.stageNames?.interview).toBe('Phỏng vấn HR');
+    expect(job8.stageNames?.interview).toBe('Phỏng vấn chuyên môn');
     expect(job8.pipeline).toContain('assessment');
     const offer = s.applications.find((a) => inDemoJob(a) && a.stage === 'offer')!;
     expect(offer.interviews?.map((i) => i.result?.outcome)).toEqual(['pass', 'pass', 'pass']);
-    expect(offer.history.map((h) => h.stage)).toEqual(['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer']);
+    expect(offer.history.map((h) => h.stage)).toEqual(['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer']);
     expect(s.applications.some((a) => a.interviews?.some((i) => i.rescheduledFrom))).toBe(true);
     // The old seed's "Technical interview" rounds are replaced, not kept beside the new ones.
     expect(s.applications.filter(inDemoJob).flatMap((a) => a.interviews ?? []).some((i) => i.round === 'Technical interview')).toBe(false);
@@ -79,7 +84,7 @@ describe('InApps rounds backfill', () => {
     expect(s.jobs.find((j) => j.id === 'job-8')!.stageNames).toEqual({ screening: 'CV check' });
     expect(s.applications.filter((a) => a.jobId === 'job-8').some((a) => a.interviews?.some((i) => i.stage))).toBe(false);
     // The other demo job was untouched, so it still gets the process.
-    expect(s.jobs.find((j) => j.id === 'job-9')!.stageNames?.interview).toBe('Phỏng vấn HR');
+    expect(s.jobs.find((j) => j.id === 'job-9')!.stageNames?.interview).toBe('Phỏng vấn chuyên môn');
   });
 
   it('never overwrites a card the user worked on', () => {
@@ -123,12 +128,12 @@ describe('InApps rounds fix (second backfill)', () => {
       ...s,
       backfills: [INAPPS_ROUNDS_BACKFILL],
       applications: s.applications.map((a) => {
-        if (a.id === 'app-demo-09') return { ...a, stage: 'ai_screening', history: [a.history[0], { ...a.history[1], stage: 'ai_screening' }] };
+        if (a.id === 'app-demo-09') return { ...a, stage: AI_SCREENING, history: [a.history[0], { ...a.history[1], stage: AI_SCREENING }] };
         if (a.id === 'app-demo-11') return { ...a, candidateId: offRole.id };
         if (a.id === 'app-demo-12') {
-          // The first backfill left this card in Phỏng vấn HR (HR round without result, test booked); today's seed moves it on.
-          const old = a.stage === 'assessment'
-            ? { stage: 'interview' as const, history: a.history.slice(0, 3), stageEnteredAt: a.history[2].at, interviews: a.interviews!.map((i) => (i.stage === 'interview' ? { ...i, result: undefined } : i)) }
+          // The first backfill left this card in Assessment (test without result, technical round booked); today's seed moves it on.
+          const old = a.stage === 'interview'
+            ? { stage: 'assessment' as const, history: a.history.slice(0, 3), stageEnteredAt: a.history[2].at, interviews: a.interviews!.map((i) => (i.stage === 'assessment' ? { ...i, result: undefined } : i)) }
             : {};
           const b = { ...a, ...old };
           return { ...b, interviews: b.interviews!.map((i) => ({ ...i, at: '2026-12-05T13:00' })) };
@@ -167,30 +172,30 @@ describe('InApps HR-round fix (third backfill)', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   /**
-   * A save made by the second backfill: the HR-interview cards that today's seed shows as "passed HR, in the test
-   * column" and "waiting for the HR result" both sit in Phỏng vấn HR with a done HR round without result and the test
-   * round already booked (the old demo).
+   * A save made by the second backfill: the Assessment cards that today's seed shows as "passed the test, in Technical
+   * Interview" and "waiting for the test result" both sit in Assessment with a done test without result and the
+   * technical round already booked (the old demo).
    */
   function secondBackfillSave(): { save: DemoState; passed: string[]; waiting: string } {
     const s = buildSeed();
     const demoApps = s.applications.filter(inDemoJob);
-    const passed = demoApps.filter((a) => a.stage === 'assessment').map((a) => a.id);
-    const waiting = demoApps.find((a) => a.stage === 'interview' && a.interviews?.some((i) => i.status === 'done' && !i.result))!.id;
+    const passed = demoApps.filter((a) => a.stage === 'interview').map((a) => a.id);
+    const waiting = demoApps.find((a) => a.stage === 'assessment' && a.interviews?.some((i) => i.status === 'done' && !i.result))!.id;
     const save: DemoState = {
       ...s,
       backfills: [INAPPS_ROUNDS_BACKFILL, INAPPS_ROUNDS_FIX_BACKFILL],
       applications: s.applications.map((a) => {
         if (passed.includes(a.id)) {
           const history = a.history.slice(0, 3);
-          const interviews = a.interviews!.map((i) => (i.stage === 'interview' ? { ...i, result: undefined } : i));
-          return { ...a, stage: 'interview', history, stageEnteredAt: history[2].at, interviews };
+          const interviews = a.interviews!.map((i) => (i.stage === 'assessment' ? { ...i, result: undefined } : i));
+          return { ...a, stage: 'assessment', history, stageEnteredAt: history[2].at, interviews };
         }
         if (a.id === waiting) {
-          const test: Interview = {
-            id: `int-${a.id}-r2`, round: 'Bài test / PV kỹ thuật', stage: 'assessment', at: '2026-12-08T14:00', durationMin: 90, mode: 'online',
+          const tech: Interview = {
+            id: `int-${a.id}-r2`, round: 'Technical Interview', stage: 'interview', at: '2026-12-08T14:00', durationMin: 60, mode: 'online',
             place: 'https://meet.example.com/intalent', interviewers: ['u-quang', 'u-nam'], status: 'scheduled', createdBy: a.addedBy, scorecards: [],
           };
-          return { ...a, interviews: [...a.interviews!, test] };
+          return { ...a, interviews: [...a.interviews!, tech] };
         }
         return a;
       }),
@@ -198,20 +203,20 @@ describe('InApps HR-round fix (third backfill)', () => {
     return { save, passed, waiting };
   }
 
-  it('moves stale "HR done, test booked" cards on (Đạt + test column) and keeps one fresh waiting card with nothing booked', () => {
+  it('moves stale "test done, technical round booked" cards on (Đạt + Technical Interview) and keeps one fresh waiting card with nothing booked', () => {
     const { save, passed, waiting } = secondBackfillSave();
     expect(passed.length).toBeGreaterThan(0);
     const s = load(save).store.getState();
     expect(s.backfills).toContain(INAPPS_ROUNDS_HR_BACKFILL);
     const app = (id: string) => s.applications.find((a) => a.id === id)!;
     for (const id of passed) {
-      expect(app(id).stage).toBe('assessment');
-      expect(app(id).history.map((h) => h.stage)).toEqual(['new', 'screening', 'interview', 'assessment']);
-      expect(app(id).interviews!.find((i) => i.stage === 'interview')!.result?.outcome).toBe('pass');
+      expect(app(id).stage).toBe('interview');
+      expect(app(id).history.map((h) => h.stage)).toEqual(['new', 'screening', 'assessment', 'interview']);
+      expect(app(id).interviews!.find((i) => i.stage === 'assessment')!.result?.outcome).toBe('pass');
     }
-    expect(app(waiting).stage).toBe('interview');
+    expect(app(waiting).stage).toBe('assessment');
     expect(app(waiting).interviews!.some((i) => i.status === 'scheduled')).toBe(false);
-    // The booked test round's invitation goes with it.
+    // The booked technical round's invitation goes with it.
     expect(s.emails.some((e) => e.interviewId === `int-${waiting}-r2`)).toBe(false);
   });
 
@@ -235,5 +240,69 @@ describe('backfills on a save of today\'s seed', () => {
     expect(s.backfills).toContain(INAPPS_ROUNDS_HR_BACKFILL);
     const view = (st: DemoState) => st.applications.filter(inDemoJob).map((a) => [a.id, a.stage, a.history, a.interviews]);
     expect(view(s)).toEqual(view(seed));
+  });
+});
+
+describe('AI Screening removal (every load)', () => {
+  /** A save from when AI Screening was a column: a job running it with rules, names, SLA and email on it, a card in it. */
+  function oldSave(): { save: DemoState; appId: string } {
+    const s = buildSeed();
+    const card = s.applications.find((a) => a.jobId === 'job-1' && a.stage === 'screening')!;
+    const legacyKeyed = <T,>(v: T) => ({ [AI_SCREENING]: v }) as Partial<Record<Stage, T>>;
+    const save: DemoState = {
+      ...s,
+      jobs: s.jobs.map((j) => (j.id === 'job-1' ? {
+        ...j,
+        pipeline: [AI_SCREENING, 'screening', 'interview', 'offer'],
+        stageNames: { ...j.stageNames, ...legacyKeyed('AI check') },
+        stageSla: { ...j.stageSla, ...legacyKeyed(1) },
+        stageEmails: { ...j.stageEmails, ...legacyKeyed({ template: '', mode: 'ask' as const }) },
+        automations: [
+          { id: 'r-enter', enabled: true, from: 'new', when: 'on_enter', to: AI_SCREENING },
+          { id: 'r-pass', enabled: true, from: AI_SCREENING, when: 'score_gte', score: 70, to: 'interview' },
+          { id: 'r-same', enabled: true, from: AI_SCREENING, when: 'score_gte', score: 50, to: 'screening' },
+        ],
+      } : j)),
+      applications: s.applications.map((a) => (a.id === card.id ? {
+        ...a,
+        stage: AI_SCREENING,
+        history: [a.history[0], { ...a.history[0], stage: AI_SCREENING, at: a.stageEnteredAt }],
+        interviews: (a.interviews ?? []).map((i) => ({ ...i, stage: AI_SCREENING })),
+      } : a)),
+      defaultPipeline: { ...s.defaultPipeline!, pipeline: [AI_SCREENING, ...s.defaultPipeline!.pipeline], stageSla: { ...s.defaultPipeline!.stageSla, ...legacyKeyed(1) } },
+    };
+    return { save, appId: card.id };
+  }
+
+  it('folds an old save into Screening: cards, history, rounds, columns, names, SLAs, emails, rules and the default', () => {
+    const { save, appId } = oldSave();
+    const before = save.applications.find((a) => a.id === appId)!;
+    const s = load(save).store.getState();
+    expect(JSON.stringify({ applications: s.applications, jobs: s.jobs, defaultPipeline: s.defaultPipeline })).not.toContain('ai_screening');
+    const app = s.applications.find((a) => a.id === appId)!;
+    expect(app.stage).toBe('screening');
+    expect(app.stageEnteredAt).toBe(before.stageEnteredAt);
+    expect(app.history.map((h) => h.stage)).toEqual(['new', 'screening']);
+    const job = s.jobs.find((j) => j.id === 'job-1')!;
+    expect(job.pipeline).toEqual(['screening', 'interview', 'offer']);
+    // Rules into AI Screening now go to Screening; one from it to Screening would loop, so it is dropped.
+    expect(job.automations!.map((r) => [r.id, r.from, r.to])).toEqual([['r-enter', 'new', 'screening'], ['r-pass', 'screening', 'interview']]);
+    expect(s.defaultPipeline!.pipeline).toEqual(save.defaultPipeline!.pipeline.slice(1));
+    // The board has no AI Screening column; the card shows in Screening.
+    const cols = jobStages(job, s.applications.filter((a) => a.jobId === 'job-1'));
+    expect(cols as string[]).not.toContain('ai_screening');
+    expect(cols.slice(0, 2)).toEqual(['new', 'screening']);
+  });
+
+  it('runs in every workspace and is idempotent; a save without AI Screening is left as is', () => {
+    const { save } = oldSave();
+    const once = removeAiScreening(save);
+    expect(removeAiScreening(once)).toBe(once);
+    const clean = buildSeed();
+    expect(removeAiScreening(clean)).toBe(clean);
+    // Another workspace (no demo backfills there) still gets it on load.
+    const merged = persistOptions<DemoState>(memoryStorage({}), workspaceKey('ws-other')).merge!(save, {} as DemoState);
+    expect(JSON.stringify(merged.applications)).not.toContain('ai_screening');
+    expect(JSON.stringify(merged.jobs)).not.toContain('ai_screening');
   });
 });

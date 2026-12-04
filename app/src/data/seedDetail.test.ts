@@ -25,8 +25,25 @@ describe('seed detail: every flow has demo data', () => {
     const ivs = s.applications.filter((a) => a.stage === 'interview').flatMap((a) => a.interviews ?? []);
     expect(ivs.some((i) => i.status === 'scheduled')).toBe(true);
     expect(ivs.some((i) => i.status === 'cancelled')).toBe(true);
-    expect(ivs.some((i) => i.mode === 'phone')).toBe(true);
+    // Technical Interview cards hold their own round, and the test (Assessment) that got them there.
+    expect(ivs.every((i) => i.stage === 'interview' || i.stage === 'assessment')).toBe(true);
+    expect(ivs.some((i) => i.stage === 'assessment' && i.result?.outcome === 'pass')).toBe(true);
     expect(s.applications.some((a) => a.stage === 'interview' && awaitsScorecardFrom(a, 'u-quang') && a.interviews!.some((i) => i.status === 'done'))).toBe(true);
+  });
+
+  it('Assessment cards cover a booked test, a marked test and one still waiting for its marking', () => {
+    const tests = s.applications.filter((a) => a.stage === 'assessment').flatMap((a) => a.interviews ?? []);
+    expect(tests.every((i) => i.stage === 'assessment')).toBe(true);
+    expect(tests.some((i) => i.status === 'scheduled')).toBe(true);
+    expect(tests.some((i) => i.status === 'done' && i.scorecards.length > 0)).toBe(true);
+    expect(tests.some((i) => i.status === 'done' && i.scorecards.length === 0)).toBe(true);
+  });
+
+  it('Manager Interview rounds are held by the job\'s hiring manager', () => {
+    for (const a of s.applications) {
+      const hm = s.jobs.find((j) => j.id === a.jobId)?.hiringManager;
+      for (const iv of (a.interviews ?? []).filter((i) => i.stage === 'final_interview')) expect(iv.interviewers, iv.id).toContain(hm);
+    }
   });
 
   it('offers exist in every state and drafts were never sent', () => {

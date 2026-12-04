@@ -46,7 +46,7 @@ export const beforeInterview = (stage: Application['stage']): boolean =>
 
 /**
  * Schedule one interview round; optionally emails the invitation (simulated). The round is picked from the job's
- * interview columns ("Phỏng vấn HR", "Phỏng vấn quản lý"…) or typed ("Other…"). A card still before that round moves
+ * interview columns ("Bài test", "Phỏng vấn chuyên môn"…) or typed ("Other…"). A card still before that round moves
  * there too, shown as a checkbox (on by default) so the move is never silent. With `interview` it reschedules that round.
  */
 export function InterviewDialog({ open, app, candidateName, hasEmail, onClose, interview }: Props) {

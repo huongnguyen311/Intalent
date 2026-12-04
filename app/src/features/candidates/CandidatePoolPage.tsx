@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatDateTime } from '../../i18n/dates';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
 import { DateHint } from '../../components/DateHint';
@@ -382,6 +383,8 @@ export function CandidatePoolPage() {
   const [params, setParams] = useSearchParams();
   const candidates = useStore((s) => s.candidates);
   const users = useStore((s) => s.users);
+  const uploadBatches = useStore((s) => s.uploadBatches);
+  const batches = useMemo(() => [...(uploadBatches ?? [])].reverse(), [uploadBatches]);
   const applications = useStore((s) => s.applications);
   const jobs = useStore((s) => s.jobs);
   const piiUnlocked = useStore((s) => s.ui.piiUnlocked);
@@ -602,6 +605,12 @@ export function CandidatePoolPage() {
                   { kind: 'multi', key: 'tags', icon: 'sell', label: t('candidates.filter.tag'), options: opt(tags), values: q.tags ?? [], onChange: (v) => patch({ tags: v }) },
                   { kind: 'select', key: 'location', icon: 'location_on', label: t('candidates.filter.location'), options: opt(locations), value: q.location ?? '', onChange: (v) => patch({ location: v }) },
                   { kind: 'select', key: 'domain', icon: 'domain', label: t('candidates.filter.domain'), options: opt(domains), value: q.domain ?? '', onChange: (v) => patch({ domain: v }) },
+                  // Upload runs, newest first ("04/12 14:05 · Tiên · 12 files"): finds merged profiles the date filter misses.
+                  ...(batches.length || q.batch ? [{
+                    kind: 'select' as const, key: 'batch', icon: 'upload_file', label: t('candidates.filter.batch'),
+                    options: batches.map((b) => ({ value: b.id, label: t('candidates.filter.batchItem', { when: formatDateTime(b.at), who: userName(users, b.by), n: b.files }) })),
+                    value: q.batch ?? '', onChange: (v: string) => patch({ batch: v || undefined }),
+                  }] : []),
                 ]}
               />
               {q.gap && (

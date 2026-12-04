@@ -116,14 +116,14 @@ describe('PipelinePage', () => {
 
   it('Add from Candidate Pool opens the pool picker for this job (no job choice needed)', () => {
     renderAt('/pipeline/job-1');
-    fireEvent.click(screen.getByRole('button', { name: /Add from Candidate Pool/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add candidate$/ }));
     const dialog = screen.getByRole('dialog', { name: 'Add from Candidate Pool' });
     expect(within(dialog).queryByLabelText('Job')).not.toBeInTheDocument();
   });
 
   it('on All jobs, Add from Candidate Pool asks which job', () => {
     renderAt('/pipeline');
-    fireEvent.click(screen.getByRole('button', { name: /Add from Candidate Pool/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add candidate$/ }));
     expect(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Job' })).toBeInTheDocument();
   });
 
@@ -134,7 +134,7 @@ describe('PipelinePage', () => {
   it('an empty job shows one Add button and no search or view toggle', () => {
     useStore.setState((s) => ({ applications: s.applications.filter((a) => a.jobId !== 'job-2') }));
     renderAt('/pipeline/job-2');
-    expect(screen.getAllByRole('button', { name: /Add from Candidate Pool/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Add candidate$/ })).toHaveLength(1);
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'All sources' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Kanban view' })).not.toBeInTheDocument();

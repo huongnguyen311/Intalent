@@ -114,11 +114,11 @@ export function JobsPage() {
       <div className="p-8 max-w-[1400px] mx-auto space-y-5 min-h-full">
         <div className="flex items-start gap-2">
           <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <span className="material-symbols-outlined text-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted">search</span>
             <input
               aria-label={t('jobs.searchToggle')}
-              className="h-9 w-[346px] pl-9 pr-3 rounded-full bg-white dark:bg-dark-surface border border-line dark:border-dark-line focus:border-primary focus:ring-0 text-sm text-ink dark:text-white placeholder-ink-muted"
+              className="h-9 w-full sm:w-[346px] pl-9 pr-3 rounded-full bg-white dark:bg-dark-surface border border-line dark:border-dark-line focus:border-primary focus:ring-0 text-sm text-ink dark:text-white placeholder-ink-muted"
               placeholder={t('jobs.search')}
               value={q}
               onChange={(e) => reset(setQ)(e.target.value)}

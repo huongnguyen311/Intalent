@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Stage } from '../../domain/types';
+import { STANDARD_ORDER } from '../../domain/rounds';
 import { Funnel, funnelStages } from './Funnel';
 
 // Strictly falling counts, so no optional stage is folded away as a pass-through.
@@ -14,7 +15,7 @@ describe('Conversion funnel', () => {
   });
 
   it('falls back to rows at every width when there are too many stages for bars (fixture keeps every stage it is given)', () => {
-    const many: Stage[] = ['new', 'ai_screening', 'screening', 'interview', 'assessment', 'final_interview', 'custom_1', 'custom_2', 'offer', 'hired'];
+    const many: Stage[] = ['new', 'screening', 'interview', 'assessment', 'final_interview', 'custom_1', 'custom_2', 'custom_3', 'offer', 'hired'];
     window.history.pushState({}, '', '/?fixture=mockup');
     try {
       render(<Funnel funnel={funnelOf(many)} />);
@@ -27,7 +28,7 @@ describe('Conversion funnel', () => {
   });
 
   it('leaves out an optional stage nobody stopped at', () => {
-    render(<Funnel funnel={[{ stage: 'new', reached: 10 }, { stage: 'ai_screening', reached: 8 }, { stage: 'screening', reached: 8 }, { stage: 'hired', reached: 2 }]} />);
+    render(<Funnel funnel={[{ stage: 'new', reached: 10 }, { stage: 'custom_1', reached: 8 }, { stage: 'screening', reached: 8 }, { stage: 'hired', reached: 2 }]} />);
     expect(screen.getByTestId('funnel-rows').children).toHaveLength(3);
   });
 
@@ -46,32 +47,35 @@ describe('Conversion funnel', () => {
 });
 
 describe('Conversion funnel rounds match the pass-rate table (app)', () => {
-  const STD: Stage[] = ['new', 'ai_screening', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired'];
+  const STD: Stage[] = ['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer', 'hired'];
+  const INAPPS: Stage[] = ['screening', 'assessment', 'interview', 'final_interview', 'offer'];
   // Assessment nobody stopped at: same count as the step after it (the old rule folded it away).
   const passThrough = [
-    { stage: 'new' as Stage, reached: 40 }, { stage: 'ai_screening' as Stage, reached: 30 }, { stage: 'screening' as Stage, reached: 30 },
-    { stage: 'interview' as Stage, reached: 20 }, { stage: 'assessment' as Stage, reached: 12 }, { stage: 'final_interview' as Stage, reached: 12 },
+    { stage: 'new' as Stage, reached: 40 }, { stage: 'screening' as Stage, reached: 30 },
+    { stage: 'assessment' as Stage, reached: 20 }, { stage: 'interview' as Stage, reached: 20 }, { stage: 'final_interview' as Stage, reached: 12 },
     { stage: 'offer' as Stage, reached: 6 }, { stage: 'hired' as Stage, reached: 4 },
   ];
   const names = () => [...screen.getByTestId('funnel-rows').children].map((li) => li.querySelector('span')!.textContent);
 
   it('uses New, the standard stages any job runs, and Hired', () => {
-    expect(funnelStages([{ pipeline: ['screening', 'interview', 'assessment', 'final_interview', 'offer'] }])).toEqual(
-      ['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired'],
-    );
+    expect(funnelStages([{ pipeline: INAPPS }])).toEqual(['new', ...INAPPS, 'hired']);
+    // A job that never configured its columns runs the same default process.
+    expect(funnelStages([{ pipeline: undefined }])).toEqual(['new', ...INAPPS, 'hired']);
     expect(funnelStages([])).toBeUndefined();
     expect(funnelStages([{ pipeline: STD.slice(1, -1) }])).toEqual(STD);
+    // AI Screening is never a funnel round.
+    expect(STANDARD_ORDER as string[]).not.toContain('ai_screening');
   });
 
   it('shows Assessment when a job runs it, even if everyone passed through it, and drops stages no job runs', () => {
-    render(<Funnel funnel={passThrough} jobs={[{ pipeline: ['screening', 'interview', 'assessment', 'final_interview', 'offer'] }]} />);
-    expect(names()).toEqual(['New', 'HR Screening', '1st Interview', 'Assessment', '2nd Interview', 'Offer', 'Hired']);
+    render(<Funnel funnel={passThrough} jobs={[{ pipeline: INAPPS }]} />);
+    expect(names()).toEqual(['Applied', 'Screening', 'Assessment', 'Technical Interview', 'Manager Interview', 'Offer', 'Hired']);
   });
 
   it('keeps the old rule in the mockup fixture', () => {
     window.history.pushState({}, '', '/?fixture=mockup');
     try {
-      render(<Funnel funnel={passThrough} jobs={[{ pipeline: ['screening', 'interview', 'assessment', 'final_interview', 'offer'] }]} />);
+      render(<Funnel funnel={passThrough} jobs={[{ pipeline: INAPPS }]} />);
       expect(names()).not.toContain('Assessment');
     } finally {
       window.history.pushState({}, '', '/');

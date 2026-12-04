@@ -67,6 +67,18 @@ html:not([data-fixture]) input[type="checkbox"] {
   border-radius: 4px;
 }
 
+/*
+ * Dropdowns: the mockup CSS draws the chevron 0.5rem from the right edge and reserves 2.5rem for it, but many
+ * selects set their own px-3/px-4, so long labels ("Tất cả người thực hiện") ran under the chevron. Always keep
+ * room for it and cut overflowing labels with an ellipsis. Beats .px-* / .pr-* (one class) by specificity.
+ */
+html:not([data-fixture]) select:not([multiple]):not([size]) {
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 /* --- Surfaces --------------------------------------------------------------------------------------------- */
 html:not([data-fixture]) :is(.rounded-2xl, .rounded-\[16px\], .rounded-\[24px\]):not(button, a, [role="button"], input, select, textarea) {
   border-radius: 12px;

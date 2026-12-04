@@ -3,7 +3,7 @@ import { Drawer } from '../../components/Drawer';
 import { MenuItem, Popover } from '../../components/Popover';
 import { toast } from '../../components/Toast';
 import { defaultPipelineOf, sameSetup, type PipelineSetup } from '../../domain/defaultPipeline';
-import { FIXED_END, FIXED_START, jobStageLabel, middleStages, OPTIONAL_STAGES, REJECT_CODES, suggestedRules } from '../../domain/pipelineConfig';
+import { FIXED_END, FIXED_START, jobStageLabel, middleStages, OPTIONAL_STAGES, RULE_REJECT_CODES, suggestedRules } from '../../domain/pipelineConfig';
 import { END_STAGES, isCustomStage, stageLabel } from '../../domain/stages';
 import type { AutomationRule, Job, RejectCode, Stage } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
@@ -27,7 +27,7 @@ const newId = () => `r-${Date.now().toString(36)}-${++seq}`;
 /**
  * Pipeline settings of one job, or of the workspace default: the board's columns (add, rename, reorder, remove; New,
  * Hired and Rejected always stay), the SLA (days) of each column, stage automation rules ("in New with AI score of at
- * least 70, move to HR Screening") and the email offered on each stage change. Saving the default asks which jobs to
+ * least 70, move to Screening") and the email offered on each stage change. Saving the default asks which jobs to
  * apply it to (ApplyDefaultDialog).
  */
 export function PipelineConfigDrawer({ job, open, onClose }: Props) {
@@ -81,8 +81,8 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
   const on = (s: Stage) => columns.includes(s);
   const nameOf = (s: Stage) => names[s]?.trim() || stageLabel(s, lang);
   const occupied = (s: Stage) => jobApps.filter((a) => a.stage === s).length;
-  // Only the standard rounds can be added: no Assessment, custom columns or Withdrawn (old jobs that have them can still remove them).
-  const addable: Stage[] = OPTIONAL_STAGES.filter((s) => !isCustomStage(s) && s !== 'assessment' && !mid.includes(s));
+  // Only the standard rounds can be added (Assessment included): no custom columns or Withdrawn (old jobs that have them can still remove them).
+  const addable: Stage[] = OPTIONAL_STAGES.filter((s) => !isCustomStage(s) && !mid.includes(s));
 
   const moveCol = (s: Stage, dir: -1 | 1) =>
     setMid((cur) => {
@@ -133,6 +133,8 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
   const patchRule = (id: string, patch: Partial<AutomationRule>) => setRules((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   // A rule touching a removed column never fires; flag it instead of silently dropping it.
   const ruleBroken = (r: AutomationRule) => !on(r.from) || !on(r.to) || r.from === r.to || (r.when !== 'on_enter' && (r.score === undefined || Number.isNaN(r.score)));
+  /** A rule that rejects must say why (reported as the reject reason); "Other" is never assumed for it. */
+  const needsCode = (r: AutomationRule) => r.to === 'rejected' && !r.rejectCode;
 
   /** The form as a setup to store: SLA, names and stage emails only for columns on the board. */
   function buildSetup(): PipelineSetup {
@@ -145,7 +147,7 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
         return isCustomStage(s) ? [[s, stageLabel(s, lang)]] : [];
       }),
     ) as Partial<Record<Stage, string>>;
-    const cleanRules = rules.map((r) => (r.to === 'rejected' ? { ...r, rejectCode: r.rejectCode ?? 'other' } : { ...r, rejectCode: undefined }));
+    const cleanRules = rules.map((r) => (r.to === 'rejected' ? r : { ...r, rejectCode: undefined }));
     return {
       pipeline: [...mid, ...(withdrawn ? (['withdrawn'] as Stage[]) : [])],
       stageNames: cleanNames,
@@ -156,6 +158,10 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
   }
 
   const save = () => {
+    if (rules.some(needsCode)) {
+      toast(t('pipeline.config.needRejectCode'), 'error');
+      return;
+    }
     const setup = buildSetup();
     if (!job) {
       setPending(setup);
@@ -359,8 +365,9 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
                     {columns.map((s) => <option key={s} value={s}>{nameOf(s)}</option>)}
                   </select>
                   {r.to === 'rejected' && (
-                    <select aria-label={t('pipeline.reject.category')} className={FIELD} value={r.rejectCode ?? 'other'} onChange={(e) => patchRule(r.id, { rejectCode: e.target.value as RejectCode })}>
-                      {REJECT_CODES.map((c) => <option key={c} value={c}>{t(`reject.${c}`)}</option>)}
+                    <select aria-label={t('pipeline.reject.category')} aria-invalid={needsCode(r)} className={`${FIELD} ${needsCode(r) ? '!border-red-400' : ''}`} value={r.rejectCode ?? ''} onChange={(e) => patchRule(r.id, { rejectCode: (e.target.value || undefined) as RejectCode | undefined })}>
+                      <option value="">{t('pipeline.reject.pick')}</option>
+                      {(r.rejectCode && !RULE_REJECT_CODES.includes(r.rejectCode) ? [r.rejectCode, ...RULE_REJECT_CODES] : RULE_REJECT_CODES).map((c) => <option key={c} value={c}>{t(`reject.${c}`)}</option>)}
                     </select>
                   )}
                   <button aria-label={t('pipeline.config.removeRule')} title={t('pipeline.config.removeRule')} onClick={() => setRules((rs) => rs.filter((x) => x.id !== r.id))} className="ml-auto size-7 rounded-full flex items-center justify-center text-ink-muted hover:text-red-600">
@@ -368,6 +375,8 @@ export function PipelineConfigDrawer({ job, open, onClose }: Props) {
                   </button>
                 </div>
                 {ruleBroken(r) && <p className="text-2xs text-amber-600">{t('pipeline.config.ruleBroken')}</p>}
+                {needsCode(r) && <p className="text-2xs text-red-600">{t('pipeline.config.needRejectCode')}</p>}
+                {r.to === 'rejected' && <p className="text-2xs text-ink-muted">{t('pipeline.config.rejectRuleHint')}</p>}
               </li>
             ))}
           </ul>

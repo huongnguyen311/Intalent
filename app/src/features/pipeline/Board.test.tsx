@@ -96,8 +96,8 @@ describe('Board', () => {
   it('every move opens note dialog and cancel keeps stage', () => {
     renderBoard();
     fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'HR Screening' }));
-    const dialog = screen.getByRole('dialog', { name: 'Move to HR Screening' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Screening' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move to Screening' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(stageOf('a3')).toBe('new');
@@ -107,8 +107,8 @@ describe('Board', () => {
   it('move with empty note allowed except rejected', () => {
     renderBoard();
     fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'HR Screening' }));
-    const dialog = screen.getByRole('dialog', { name: 'Move to HR Screening' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Screening' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move to Screening' });
     const ok = within(dialog).getByRole('button', { name: 'Move' });
     expect(ok).toBeEnabled();
     fireEvent.click(ok);
@@ -120,8 +120,8 @@ describe('Board', () => {
   it('optional note saved on history entry and shown in the drawer', () => {
     renderBoard();
     fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'HR Screening' }));
-    const dialog = screen.getByRole('dialog', { name: 'Move to HR Screening' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Screening' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move to Screening' });
     fireEvent.change(within(dialog).getByLabelText('Note'), { target: { value: 'Hẹn PV thứ 5' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
     const a = useStore.getState().applications.find((x) => x.id === 'a3')!;
@@ -144,7 +144,7 @@ describe('Board', () => {
     const busy = () => {
       const cs = buildSeed().candidates;
       useStore.setState((s) => ({
-        jobs: s.jobs.map((j) => (j.id === 'job-1' ? { ...j, pipeline: ['ai_screening', 'screening', 'interview', 'assessment', 'final_interview', 'offer'] } : j)),
+        jobs: s.jobs.map((j) => (j.id === 'job-1' ? { ...j, pipeline: ['screening', 'interview', 'assessment', 'final_interview', 'custom_1', 'offer'] } : j)),
         applications: [...s.applications, app('a4', cs[3].id, 'interview', 1), app('a5', cs[4].id, 'offer', 1)],
       }));
     };
@@ -152,16 +152,16 @@ describe('Board', () => {
     it('every column is open by default, even on a busy wide board, so all cards show', () => {
       busy();
       renderBoard();
-      for (const id of ['column-new', 'column-ai_screening', 'column-assessment', 'column-hired', 'column-rejected']) {
+      for (const id of ['column-new', 'column-custom_1', 'column-assessment', 'column-hired', 'column-rejected']) {
         expect(screen.getByTestId(id)).not.toHaveClass('w-12');
       }
       expect(screen.queryByRole('button', { name: /^Expand / })).not.toBeInTheDocument();
     });
 
-    it('default board: the 7 basic columns, all open when the pipeline is quiet', () => {
+    it('default board: the 8 InApps columns, all open when the pipeline is quiet', () => {
       renderBoard();
       const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => !['column-header', 'column-count', 'column-sla', 'column-overdue'].includes(id!));
-      expect(ids).toEqual(['column-new', 'column-screening', 'column-interview', 'column-final_interview', 'column-offer', 'column-hired', 'column-rejected']);
+      expect(ids).toEqual(['column-new', 'column-screening', 'column-assessment', 'column-interview', 'column-final_interview', 'column-offer', 'column-hired', 'column-rejected']);
       expect(screen.getByTestId('column-rejected')).not.toHaveClass('w-12');
       expect(screen.getByTestId('column-offer')).not.toHaveClass('w-12');
     });
@@ -235,8 +235,8 @@ describe('Board', () => {
   it('Escape closes the move dialog and leaves the stage unchanged', () => {
     renderBoard();
     fireEvent.click(within(card(names[0])).getByRole('button', { name: 'Move to…' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '1st Interview' }));
-    expect(screen.getByRole('dialog', { name: 'Move to 1st Interview' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Technical Interview' }));
+    expect(screen.getByRole('dialog', { name: 'Move to Technical Interview' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(stageOf('a1')).toBe('screening');
@@ -251,7 +251,7 @@ describe('Board', () => {
   it('column header shows the stage SLA and how many cards are past it (no share line)', () => {
     renderBoard();
     const sla = (stage: string) => within(screen.getByTestId(`column-${stage}`)).getByTestId('column-sla');
-    // a1 sits 4 days in HR Screening (SLA 3), a2 only 1 day.
+    // a1 sits 4 days in Screening (SLA 3), a2 only 1 day.
     expect(sla('screening')).toHaveTextContent('SLA 3d');
     expect(within(sla('screening')).getByTestId('column-overdue')).toHaveTextContent('1 late');
     expect(sla('new')).toHaveTextContent('SLA 2d');
@@ -268,22 +268,21 @@ describe('Board', () => {
     expect(col.getByTestId('column-overdue')).toHaveTextContent('1 late');
   });
 
-  it('Move to lists every column of the job in board order, AI Screening right after New', () => {
-    useStore.setState((s) => ({ applications: [...s.applications, app('a9', s.candidates[5].id, 'ai_screening', 0)] }));
+  it('Move to lists every column of the job in board order, with no AI Screening column', () => {
     renderBoard();
     const ids = screen.getAllByTestId(/^column-[a-z_0-9]+$/).map((el) => el.dataset.testid).filter((id) => !['column-header', 'column-count', 'column-sla', 'column-overdue'].includes(id!));
-    expect(ids.slice(0, 3)).toEqual(['column-new', 'column-ai_screening', 'column-screening']);
+    expect(ids).toEqual(['column-new', 'column-screening', 'column-assessment', 'column-interview', 'column-final_interview', 'column-offer', 'column-hired', 'column-rejected']);
     fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
-      ['AI Screening', 'HR Screening', '1st Interview', '2nd Interview', 'Offer', 'Hired', 'Rejected'],
+      ['Screening', 'Assessment', 'Technical Interview', 'Manager Interview', 'Offer', 'Hired', 'Rejected'],
     );
   });
 
-  it('Move to follows a job that runs AI Screening', () => {
-    useStore.setState((s) => ({ jobs: s.jobs.map((j) => (j.id === 'job-1' ? { ...j, pipeline: ['ai_screening', 'screening', 'interview', 'offer'] } : j)) }));
+  it('Move to follows the job columns', () => {
+    useStore.setState((s) => ({ jobs: s.jobs.map((j) => (j.id === 'job-1' ? { ...j, pipeline: ['screening', 'assessment', 'offer'] } : j)) }));
     renderBoard();
     fireEvent.click(within(card(names[2])).getByRole('button', { name: 'Move to…' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['AI Screening', 'HR Screening', '1st Interview', 'Offer', 'Hired', 'Rejected']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Screening', 'Assessment', 'Offer', 'Hired', 'Rejected']);
   });
 
   it('filter changes the column count', () => {
@@ -301,8 +300,8 @@ describe('Board bulk actions and job pipeline config', () => {
     fireEvent.click(screen.getByLabelText(`Select ${names[1]}`));
     expect(bar()).toHaveTextContent('2 selected');
     fireEvent.click(within(bar()).getByRole('button', { name: 'Move to…' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '1st Interview' }));
-    const dialog = screen.getByRole('dialog', { name: 'Move to 1st Interview' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Technical Interview' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move to Technical Interview' });
     expect(dialog).toHaveTextContent('2 candidates');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
     expect([stageOf('a1'), stageOf('a2'), stageOf('a3')]).toEqual(['interview', 'interview', 'new']);
@@ -326,7 +325,7 @@ describe('Board bulk actions and job pipeline config', () => {
     renderBoard();
     expect(screen.queryByTestId('column-assessment')).not.toBeInTheDocument();
     expect(screen.queryByTestId('column-ai_screening')).not.toBeInTheDocument();
-    // HR Screening is off but still holds a1/a2, so it stays.
+    // Screening is off but still holds a1/a2, so it stays.
     expect(screen.getByTestId('column-screening')).toBeInTheDocument();
     expect(screen.getByTestId('column-interview')).toBeInTheDocument();
   });
@@ -335,7 +334,7 @@ describe('Board bulk actions and job pipeline config', () => {
 describe('round result on the card', () => {
   const failedHr = () => {
     const iv = {
-      id: 'iv-hr', round: 'Phỏng vấn HR', stage: 'interview' as const, at: '2026-11-20T10:00', durationMin: 30, mode: 'phone' as const, place: '',
+      id: 'iv-hr', round: 'Phỏng vấn chuyên môn', stage: 'interview' as const, at: '2026-11-20T10:00', durationMin: 30, mode: 'phone' as const, place: '',
       interviewers: ['u-huy'], status: 'done' as const, scorecards: [], createdBy: 'u-thu',
       result: { outcome: 'fail' as const, by: 'u-huy', at: '2026-11-20T12:00:00.000Z' },
     };
@@ -347,7 +346,7 @@ describe('round result on the card', () => {
     renderBoard();
     const chip = within(card(names[0])).getByTestId('round-chip');
     expect(chip).toHaveTextContent('Not passed');
-    expect(chip).toHaveAttribute('title', '1st Interview: Not passed');
+    expect(chip).toHaveAttribute('title', 'Technical Interview: Not passed');
     // Cards without a result have no chip.
     expect(within(card(names[1])).queryByTestId('round-chip')).toBeNull();
   });

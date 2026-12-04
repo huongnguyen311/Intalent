@@ -60,7 +60,8 @@ describe('UploadPage', () => {
     renderPage(<UploadPage />);
     // Outside fixture mode the title and subtitle live in the page header only (no repeated in-page heading).
     expect(screen.queryByText('Upload Resumes')).toBeNull();
-    expect(screen.getByText('Batch ingestion for candidate pool')).toBeInTheDocument();
+    // The app header shows the page title only; descriptions under it are hidden outside the mockup fixture.
+    expect(screen.queryByText('Batch ingestion for candidate pool')).toBeNull();
     expect(screen.getByText('Max 5MB per file • Max 10 files/batch')).toBeInTheDocument();
     expect(screen.getByText('No files in queue')).toBeInTheDocument();
   });
@@ -170,7 +171,9 @@ describe('UploadPage', () => {
     await advance(5_000);
     expect(screen.getByText('Upload complete')).toBeInTheDocument();
     expect(screen.getByText('1 file(s): 1 new · 0 merged · 0 possible duplicates · 0 skipped · 0 failed')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Open Talent Pool/ })).toHaveAttribute('href', '/candidates');
+    // The pool link opens the Candidate list filtered to this upload run; the run can be added to a job in one go.
+    expect(screen.getByRole('link', { name: /Open Talent Pool/ }).getAttribute('href')).toMatch(/^\/candidates\?batch=ub-/);
+    expect(screen.getByRole('button', { name: 'Add this run to a job (1)' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText('Upload complete')).toBeNull();
   });

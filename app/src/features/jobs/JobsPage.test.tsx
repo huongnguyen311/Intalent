@@ -36,7 +36,7 @@ describe('Job editor validation', () => {
     const drawer = document.body;
     expect(within(drawer).queryByLabelText('HR Screening')).toBeNull();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save draft' }));
-    expect(useStore.getState().jobs[0].stageSla).toEqual({ new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 });
+    expect(useStore.getState().jobs[0].stageSla).toEqual({ new: 2, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 });
   });
 
   it('shows the missing-JD error under the JD select', () => {
@@ -146,7 +146,7 @@ describe('Job editor', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save draft' }));
     const created = useStore.getState().jobs[0];
     expect(created).toMatchObject({ jdId: 'jd-2026-002', department: 'Engineering', status: 'draft' });
-    expect(created.stageSla).toEqual({ new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 });
+    expect(created.stageSla).toEqual({ new: 2, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 });
   });
 
   it('publishing makes the job public', () => {
@@ -244,7 +244,29 @@ describe('JobDetailPage', () => {
   it('closing a job from the header updates its status', () => {
     renderAt('/jobs/job-1');
     fireEvent.click(screen.getByRole('button', { name: /Close job/ }));
+    // The close dialog says what happens to the candidates still in process before anything changes.
+    const dialog = screen.getByRole('dialog', { name: /Close "/ });
+    expect(useStore.getState().jobs.find((j) => j.id === 'job-1')!.status).not.toBe('closed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close job' }));
     expect(useStore.getState().jobs.find((j) => j.id === 'job-1')!.status).toBe('closed');
+    const left = useStore.getState().applications.filter((a) => a.jobId === 'job-1' && !['hired', 'rejected', 'withdrawn'].includes(a.stage));
+    expect(left.every((a) => a.offer?.status === 'sent')).toBe(true);
+  });
+});
+
+describe('closing a job emails the candidates only when asked', () => {
+  it('sends "interview cancelled" for each cancelled round when that box is ticked', () => {
+    const app = useStore.getState().applications.find((a) => a.jobId === 'job-1' && a.stage === 'screening')!;
+    useStore.getState().scheduleInterview(app.id, { round: 'Technical', at: '2099-01-05T10:00', durationMin: 60, mode: 'online', place: 'https://meet.example.com/x', interviewers: ['u-admin'] }, 'u-admin');
+    renderAt('/jobs/job-1');
+    fireEvent.click(screen.getByRole('button', { name: /Close job/ }));
+    const dialog = screen.getByRole('dialog', { name: /Close "/ });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /upcoming interview\(s\) are cancelled/ }));
+    const before = useStore.getState().emails.length;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close job' }));
+    const sent = useStore.getState().emails.slice(before);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((e) => e.templateId === 'email-interview-cancelled' && !/\{\{/.test(e.subject + e.body))).toBe(true);
   });
 });
 

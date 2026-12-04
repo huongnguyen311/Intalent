@@ -4,7 +4,8 @@ import { toast } from '../../components/Toast';
 import { EMAIL_LANG, shortDate, TEMPLATE } from '../../domain/hiring';
 import { can } from '../../domain/permissions';
 import { jobStageLabel } from '../../domain/pipelineConfig';
-import { nextStageOf, resultConflict, roundHistory, roundLabel } from '../../domain/rounds';
+import { isBefore, nextStageOf, resultConflict, roundHistory, roundLabel, upcomingRounds } from '../../domain/rounds';
+import { isClosedOut } from '../../domain/stages';
 import type { Application, Interview, Job, RoundResult, RoundResultChange } from '../../domain/types';
 import { userName } from '../../domain/users';
 import { formatDateTime } from '../../i18n/dates';
@@ -31,7 +32,7 @@ export function RoundResultBadge({ result }: { result: RoundResult }) {
   );
 }
 
-/** Compact round history ("Phỏng vấn HR · Đạt · Ngọc · 12/11") for the application drawer header: where the candidate has been and how each round went. */
+/** Compact round history ("Bài test · Đạt · Ngọc · 12/11") for the application drawer header: where the candidate has been and how each round went. */
 export function RoundTrail({ app, job }: { app: Application; job?: Job }) {
   const t = useT();
   const [lang] = useLang();
@@ -61,35 +62,84 @@ export function RoundTrail({ app, job }: { app: Application; job?: Job }) {
   );
 }
 
-type ChangeProps = { open: boolean; app: Application; iv: Interview; onClose: () => void; onSaved: (hint: string | null) => void };
+type ChangeProps = {
+  open: boolean; app: Application; iv: Interview; onClose: () => void; onSaved: (hint: string | null) => void;
+  /** Opens the usual reject flow (Không đạt after the candidate already moved on, and HR chose to reject). */
+  onReject?: () => void;
+};
 type Choice = 'pass' | 'fail' | 'clear';
+/** Đạt → Không đạt while the candidate is already past the round: HR decides what happens to the card. */
+type FollowUp = 'back' | 'reject' | 'record';
+
+/** Panel members of the round who have not sent a scorecard yet. */
+export function pendingScorecards(iv: Interview): string[] {
+  return iv.interviewers.filter((u) => !iv.scorecards.some((c) => c.by === u));
+}
+
+/** "Còn N người chưa nộp scorecard": recording a result is still allowed, HR is only warned. */
+function PendingScorecards({ iv }: { iv: Interview }) {
+  const t = useT();
+  const users = useStore((s) => s.users);
+  const owed = pendingScorecards(iv);
+  if (!owed.length) return null;
+  return (
+    <p role="alert" data-testid="pending-scorecards" className="rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">
+      {t('round.pendingScorecards', { n: owed.length, who: owed.map((u) => userName(users, u)).join(', ') })}
+    </p>
+  );
+}
 
 /**
  * "Đổi kết quả": switch a recorded round result to the other outcome or clear it, with a required reason. Only the
  * result changes (no move, no un-reject, no email); `onSaved` gets a hint when the card now disagrees with it.
  */
-export function RoundChangeDialog({ open, app, iv, onClose, onSaved }: ChangeProps) {
+export function RoundChangeDialog({ open, app, iv, onClose, onSaved, onReject }: ChangeProps) {
   const t = useT();
   const [lang] = useLang();
   const job = useStore((s) => s.jobs.find((j) => j.id === app.jobId));
+  const applications = useStore((s) => s.applications);
+  const emails = useStore((s) => s.emails);
   const current = iv.result?.outcome;
   const [choice, setChoice] = useState<Choice>(current === 'pass' ? 'fail' : 'pass');
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
+  const [follow, setFollow] = useState<FollowUp>('record');
+  const [cancelLater, setCancelLater] = useState(true);
   useEffect(() => {
     if (!open) return;
     setChoice(current === 'pass' ? 'fail' : 'pass');
     setReason('');
     setTried(false);
+    setFollow('record');
+    setCancelLater(true);
   }, [open, current]);
   const round = roundLabel(iv, job, lang);
   const missing = !reason.trim();
+  // Đạt → Không đạt when the card already sits in a later column: offer to move it back, reject, or only record.
+  const jobApps = job ? applications.filter((a) => a.jobId === job.id) : [];
+  const movedOn = !!job && !!iv.stage && !isClosedOut(app.stage) && isBefore(job, iv.stage, app.stage, jobApps);
+  const asks = current === 'pass' && choice === 'fail' && movedOn;
+  // The "round passed" email the candidate already got for this round, if any.
+  const passMail = emails.filter((e) => e.applicationId === app.id && e.templateId === TEMPLATE.roundPassed && (!e.interviewId || e.interviewId === iv.id)).map((e) => e.at).sort().pop();
+  // Rounds of later columns still on the calendar (cancelled with the card when it goes back or is rejected).
+  const later = asks ? upcomingRounds(app).filter((x) => x.id !== iv.id && (!x.stage || (job && iv.stage && isBefore(job, iv.stage, x.stage, jobApps)))) : [];
 
   const confirm = () => {
     setTried(true);
     if (missing) return;
     const outcome = choice === 'clear' ? undefined : choice;
     if (!useStore.getState().changeRoundResult(app.id, iv.id, outcome, me(), reason)) return;
+    if (asks && follow !== 'record') {
+      if (cancelLater) for (const x of later) useStore.getState().cancelInterview(app.id, x.id, me());
+      if (follow === 'back' && iv.stage) {
+        if (commitMove(app.id, iv.stage, t('round.change.backNote', { round, reason: reason.trim() }), me())) toast(t('round.toast.movedBack', { stage: jobStageLabel(job, iv.stage, lang) }));
+        onClose();
+        return;
+      }
+      onClose();
+      onReject?.();
+      return;
+    }
     const stage = useStore.getState().applications.find((a) => a.id === app.id)?.stage ?? app.stage;
     const conflict = resultConflict(stage, outcome);
     toast(t('round.change.toast', { round }));
@@ -153,7 +203,32 @@ export function RoundChangeDialog({ open, app, iv, onClose, onSaved }: ChangePro
           />
           {tried && missing && <p role="alert" className="text-xs text-red-600">{t('round.change.reasonRequired')}</p>}
         </div>
-        <p className="text-xs text-ink-muted">{t('round.change.noSideEffects')}</p>
+        {asks ? (
+          <fieldset data-testid="round-change-follow">
+            <legend className="text-xs font-semibold text-ink-muted mb-1.5">{t('round.change.follow', { stage: jobStageLabel(job, app.stage, lang) })}</legend>
+            <div className="flex flex-col gap-2">
+              {(['back', 'reject', 'record'] as const).map((k) => (
+                <label key={k} className="flex items-start gap-2 text-sm cursor-pointer">
+                  <input type="radio" name="round-change-follow" value={k} checked={follow === k} onChange={() => setFollow(k)} className="mt-0.5 border-gray-300 text-primary focus:ring-primary" />
+                  <span>{t(`round.change.follow.${k}`, { round, stage: jobStageLabel(job, app.stage, lang) })}</span>
+                </label>
+              ))}
+            </div>
+            {follow !== 'record' && later.length > 0 && (
+              <label className="mt-2 flex items-center gap-2 text-sm cursor-pointer">
+                <input type="checkbox" checked={cancelLater} onChange={(e) => setCancelLater(e.target.checked)} className="rounded border-gray-300 text-primary focus:ring-primary" />
+                {t('round.change.cancelLater', { n: later.length })}
+              </label>
+            )}
+            {passMail && (
+              <p role="alert" className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">
+                {t('round.change.passMailed', { date: shortDate(passMail.slice(0, 10)) })}
+              </p>
+            )}
+          </fieldset>
+        ) : (
+          <p className="text-xs text-ink-muted">{t('round.change.noSideEffects')}</p>
+        )}
       </div>
     </Modal>
   );
@@ -208,6 +283,7 @@ export function RoundPassDialog({ open, app, iv, candidateEmail, onClose }: Pass
       }
     >
       <div className="flex flex-col gap-3">
+        <PendingScorecards iv={iv} />
         <textarea aria-label={t('round.note')} rows={2} className={FIELD} placeholder={t('round.notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
         {canMove && (
           <label className="flex items-center gap-2 text-sm cursor-pointer">
@@ -303,6 +379,7 @@ export function RoundFailDialog({ open, app, iv, onClose, onReject }: FailProps)
       }
     >
       <div className="flex flex-col gap-3">
+        <PendingScorecards iv={iv} />
         <fieldset>
           <legend className="text-xs font-semibold text-ink-muted mb-1.5">{t('round.fail.what')}</legend>
           <div className="flex flex-col gap-2">

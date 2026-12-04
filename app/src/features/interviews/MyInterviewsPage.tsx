@@ -54,7 +54,8 @@ export function MyInterviewsPage() {
     const app = id ? s.applications.find((a) => a.id === id) : undefined;
     const job = app && s.jobs.find((j) => j.id === app.jobId);
     const mine = (app?.interviews ?? []).filter((iv) => iv.interviewers.includes(user.id) && iv.status !== 'cancelled');
-    const iv = mine.find((x) => !x.scorecards.some((c) => c.by === user.id)) ?? mine[0];
+    // `&round=<id>` (the scorecard link in the panel's invitation email) opens exactly that round.
+    const iv = mine.find((x) => x.id === params.get('round')) ?? mine.find((x) => !x.scorecards.some((c) => c.by === user.id)) ?? mine[0];
     return app && job ? { appId: app.id, job, ivId: iv?.id } : null;
   });
   // `?app=` only seeds the first open: once the user closes it or picks another interview, drop it from the URL,
@@ -66,6 +67,7 @@ export function MyInterviewsPage() {
         (p) => {
           const n = new URLSearchParams(p);
           n.delete('app');
+          n.delete('round');
           return n;
         },
         { replace: true },

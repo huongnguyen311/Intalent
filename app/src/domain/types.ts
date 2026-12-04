@@ -1,5 +1,5 @@
 export type Stage =
-  | 'new' | 'ai_screening' | 'screening' | 'interview' | 'assessment' | 'final_interview' | CustomStage | 'offer'
+  | 'new' | 'screening' | 'interview' | 'assessment' | 'final_interview' | CustomStage | 'offer'
   | 'hired' | 'rejected' | 'withdrawn';
 /** Slots for columns a job adds itself; each job names them (Job.stageNames). */
 export type CustomStage = 'custom_1' | 'custom_2' | 'custom_3' | 'custom_4' | 'custom_5' | 'custom_6';
@@ -69,6 +69,17 @@ export interface Candidate {
   willingToRelocate?: boolean;
   /** HR flag: warn before the candidate is put into a pipeline again. */
   doNotHire?: DoNotHire;
+  /** Upload runs (UploadBatch ids) that created or merged into this profile, oldest first. */
+  uploadBatches?: string[];
+}
+
+/** One upload run (Standard or Bulk): who uploaded, when; profiles point back to it through `uploadBatches`. */
+export interface UploadBatch {
+  id: string;
+  by: string;
+  at: string;
+  /** Files in the run, failed ones included. */
+  files: number;
 }
 
 export const WORK_MODES = ['remote', 'hybrid', 'onsite'] as const;
@@ -234,7 +245,7 @@ export interface Interview {
   id: string;
   /** Display name of the round (the job's label for `stage`, or free text "Khác…"); kept for older records. */
   round: string;
-  /** The pipeline stage this round belongs to (e.g. 'interview' = "Phỏng vấn HR"); absent on older / free-text rounds. */
+  /** The pipeline stage this round belongs to (e.g. 'interview' = "Phỏng vấn chuyên môn"); absent on older / free-text rounds. */
   stage?: Stage;
   /** Pass / fail decided once the round is done or has a scorecard. */
   result?: RoundResult;
@@ -254,6 +265,18 @@ export interface Interview {
   status: 'scheduled' | 'done' | 'cancelled';
   scorecards: Scorecard[];
   createdBy: string;
+  /** Emails (with a calendar .ics) sent to the panel for this round, oldest first. */
+  panelMail?: PanelMail[];
+}
+
+/**
+ * A (simulated) email to the panel: invite on scheduling, update on reschedule, cancel on cancel; `reminder` 24 hours
+ * before the round, `scorecard` 24 hours after it to members who have not sent theirs (once each).
+ */
+export interface PanelMail {
+  kind: 'invite' | 'update' | 'cancel' | 'reminder' | 'scorecard';
+  to: string[];
+  at: string;
 }
 
 export type InterviewInput = Pick<Interview, 'round' | 'at' | 'durationMin' | 'mode' | 'place' | 'interviewers'> & Pick<Partial<Interview>, 'timeZone' | 'stage'>;
@@ -365,6 +388,10 @@ export interface Application {
   aiEvaluations?: AiEvaluation[];
   /** Waiting in the (simulated) AI queue. */
   aiPending?: boolean;
+  /** A rule moved the card into Rejected; it waits for HR to confirm (then a rejection email may go) or undo. */
+  autoRejected?: { ruleId: string; from: Stage; at: string };
+  /** A Hiring Manager rejected the candidate; the recruiter still decides whether to send the rejection email. */
+  rejectEmailDue?: { by: string; at: string };
 }
 
 /** ISO 4217 codes offered in the salary pickers (PRD 6.1: never assume USD). */
@@ -456,6 +483,8 @@ export interface Job {
    * on it). Cleared when the job takes the workspace default again. Absent (older saves, new jobs) = not customized.
    */
   pipelineCustomized?: boolean;
+  /** Hired count when HR chose "Later" on the "headcount reached" banner; the banner returns when the count changes. */
+  filledBannerDismissedAt?: number;
 }
 
 /** Per-stage email: `ask` offers the email unticked on a stage move, `auto` offers it ticked (sent unless HR unticks). */
@@ -465,7 +494,9 @@ export interface StageEmail {
   mode: 'ask' | 'auto';
 }
 
-export type RejectCode = 'skills' | 'experience' | 'salary' | 'culture' | 'english' | 'no_response' | 'filled' | 'other';
+export type RejectCode =
+  | 'skills' | 'experience' | 'salary' | 'culture' | 'english' | 'no_response' | 'filled' | 'job_closed'
+  | 'offer_declined' | 'withdrew' | 'other';
 
 /** "When a card is in `from` and <condition>, move it to `to`." Score conditions use the latest AI score. */
 export interface AutomationRule {
@@ -660,6 +691,8 @@ export interface Jd {
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
+  /** Last edit that changed what the AI scores against (skills, seniority, years, English, domains); absent = never. */
+  criteriaChangedAt?: string;
 }
 
 export interface TaxonomyItem {
@@ -822,6 +855,8 @@ export interface DemoState {
   backfills?: string[];
   /** Workspace default pipeline new jobs start from (see domain/defaultPipeline); absent in older saves. */
   defaultPipeline?: import('./defaultPipeline').PipelineSetup;
+  /** CV upload runs, newest last; absent in older saves. */
+  uploadBatches?: UploadBatch[];
 }
 
 /** Fields an edit may change; identity, creation time and pool membership are fixed. */

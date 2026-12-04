@@ -1,7 +1,8 @@
 import { FORWARD_STAGES, isCustomStage, isEnded, STAGES } from './stages';
+import { candidateLeft } from './pipelineConfig';
 import { localStamp, salaryRange } from './hiring';
 import { jobStartedAt } from './jobOpenDate';
-import type { Application, Candidate, DemoState, Stage } from './types';
+import type { Application, Candidate, DemoState, RejectCode, Stage } from './types';
 
 export type Period = 'day' | 'week' | '3m' | '6m' | 'all';
 
@@ -42,15 +43,18 @@ export interface DashboardMetrics {
     hires: number;
     /** Hires per source too: the source that brings most CVs is not always the one that hires. */
     topSources: { source: string; count: number; hires: number }[];
-    /** Open applications past New: AI Screening through Offer. */
+    /** Open applications past New: Screening through Offer. */
     inProgress: number;
     /** Mean days from applying to accepting the offer (or reaching Hired), for hires in the period. */
     timeToHireDays?: number;
     /** Applications added in the period that reached each forward stage (skipped optional stages count as passed). */
     funnel: { stage: Stage; reached: number }[];
-    /** Of the funnel cohort, how many ended Rejected / Withdrawn. */
+    /**
+     * Of the funnel cohort: rejected by the company, and left on their own (Withdrawn, or Rejected as "declined the
+     * offer" / "withdrew"). Reported apart so the reject rate and reasons only count the company's decisions.
+     */
     closedOut: { rejected: number; withdrawn: number };
-    topRejectReasons: { reason: string; count: number }[];
+    topRejectReasons: { reason: string; code?: RejectCode; count: number }[];
     /** Latest AI evaluation per application added in the period: scored, and how many scored >= AI_MATCH_THRESHOLD. */
     aiMatch: { matched: number; scored: number };
     /** Offers answered in the period. */
@@ -177,12 +181,15 @@ function recruitment(state: DemoState, cutoff = -Infinity, now = Date.now(), unt
     timeToHireDays: days.length ? Math.round(days.reduce((n, d) => n + d, 0) / days.length) : undefined,
     funnel,
     closedOut: {
-      rejected: cohort.filter((a) => a.stage === 'rejected').length,
-      withdrawn: cohort.filter((a) => a.stage === 'withdrawn').length,
+      rejected: cohort.filter((a) => a.stage === 'rejected' && !candidateLeft(a.rejectedCode)).length,
+      withdrawn: cohort.filter((a) => a.stage === 'withdrawn' || (a.stage === 'rejected' && candidateLeft(a.rejectedCode))).length,
     },
-    topRejectReasons: ranked(tally(cohort.filter((a) => a.stage === 'rejected' && a.rejectedReason?.trim()).map((a) => a.rejectedReason!.trim())))
+    // Ranked by the reason group HR must pick (translated on screen); older records without one fall back to their note.
+    topRejectReasons: ranked(tally(cohort
+      .filter((a) => a.stage === 'rejected' && !candidateLeft(a.rejectedCode) && (a.rejectedCode || a.rejectedReason?.trim()))
+      .map((a) => (a.rejectedCode ? `code:${a.rejectedCode}` : a.rejectedReason!.trim()))))
       .slice(0, 5)
-      .map(([reason, count]) => ({ reason, count })),
+      .map(([key, count]) => (key.startsWith('code:') ? { reason: key.slice(5), code: key.slice(5) as RejectCode, count } : { reason: key, count })),
     aiMatch: { matched: latestAi.filter((e) => e!.score >= AI_MATCH_THRESHOLD).length, scored: latestAi.length },
     offers: {
       accepted: answered.filter((o) => o!.status === 'accepted').length,

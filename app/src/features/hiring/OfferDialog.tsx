@@ -40,7 +40,8 @@ export function OfferDialog({ open, app, onClose }: Props) {
     setCurrency(o?.currency ?? job?.currency ?? 'VND');
     setStartDate(o?.startDate ?? inDays(30));
     setContract(o?.contract ?? job?.employment ?? EMPLOYMENTS[0]);
-    setValidUntil(o?.validUntil ?? inDays(7));
+    // An offer past its answer date reopens with a fresh one (+7 days): editing it is how HR extends it.
+    setValidUntil(o?.validUntil && o.validUntil >= localStamp(new Date()).slice(0, 10) ? o.validUntil : inDays(7));
     setNote(o?.note ?? '');
     setError('');
   }, [open, app.offer, job]);
@@ -133,6 +134,7 @@ export function DeclineOfferDialog({ open, onClose, onConfirm }: DeclineProps) {
       <Field id="of-decline" label={t('offer.decline.reason')}>
         <textarea id="of-decline" rows={3} autoFocus className={FIELD} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('offer.decline.placeholder')} />
       </Field>
+      <p className="mt-3 text-xs text-ink-muted">{t('offer.decline.effect')}</p>
     </Modal>
   );
 }

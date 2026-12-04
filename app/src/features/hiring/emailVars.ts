@@ -23,7 +23,7 @@ export function emailVars(
   return {
     name: candidate.name,
     job: job?.title ?? '',
-    // The job's own column name ("Phỏng vấn HR"), not the standard label.
+    // The job's own column name ("Phỏng vấn chuyên môn"), not the standard label.
     stage: app ? jobStageLabel(job, app.stage, lang) : '',
     time: iv ? interviewTime(iv.at, lang) : '',
     // Round emails (reschedule, thanks, round passed): the round, its time before the last reschedule, and what follows it.

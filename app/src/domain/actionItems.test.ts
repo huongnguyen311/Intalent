@@ -88,7 +88,8 @@ describe('actionItems', () => {
         app('a-cancel', { stage: 'interview', addedAt: daysAgo(5), stageEnteredAt: daysAgo(1), interviews: [iv({ at: '2026-11-25T09:00', status: 'cancelled' })] }),
         app('a-old', {
           stage: 'final_interview', addedAt: daysAgo(20), stageEnteredAt: daysAgo(1),
-          interviews: [iv({ at: '2026-11-05T09:00', stage: 'interview', status: 'done', scorecards: [{ by: 'u-int' } as never] })],
+          // A result is recorded, so the round is settled and only the missing round for this stage is flagged.
+          interviews: [iv({ at: '2026-11-05T09:00', stage: 'interview', status: 'done', scorecards: [{ by: 'u-int' } as never], result: { outcome: 'pass', by: 'u-rec', at: '2026-11-05T12:00' } })],
         }),
       ];
       expect(actionItems(apps, jobs, rec, NOW).map((i) => [i.kind, i.appId])).toEqual([['schedule', 'a-cancel'], ['schedule', 'a-old']]);

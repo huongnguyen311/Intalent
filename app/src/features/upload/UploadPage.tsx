@@ -23,7 +23,7 @@ export function UploadPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // Both the app and the mockup open on an empty queue; the sample rows load only on "Show an example".
-  const { rows, running, lastRun, dismissResult, add, clear, resolve, retry, showExample } = useUploadQueue({
+  const { rows, running, lastRun, lastRunCandidates, lastRunPending, lastRunBatch, dismissResult, add, clear, resolve, retry, showExample } = useUploadQueue({
     limits: UPLOAD_LIMITS,
     source: SOURCE_CV_UPLOAD,
     concurrency: 2,
@@ -67,6 +67,9 @@ export function UploadPage() {
           maxFiles={UPLOAD_LIMITS.maxFiles}
           bulkMaxFiles={ULTRA_LIMITS.maxFiles}
           lastRun={lastRun}
+          lastRunCandidates={lastRunCandidates}
+          lastRunPending={lastRunPending}
+          lastRunBatch={lastRunBatch}
           dismissResult={dismissResult}
           add={pickFiles}
           clear={clear}

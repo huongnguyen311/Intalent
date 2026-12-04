@@ -2,6 +2,9 @@ import { FORWARD_STAGES, isClosedOut, isEnded } from '../../domain/stages';
 import { HANDOFF_TARGET, interviewTime, isLocked, missingVars, offerFinal } from '../../domain/hiring';
 import type { Activity, Application, Interview, Offer, Scorecard, SentEmail, Stage } from '../../domain/types';
 import { stageEnabled } from '../../domain/pipelineConfig';
+import { offerExpired } from '../../domain/offerExpiry';
+import { dueReminders } from '../../domain/panelMail';
+import { normalizeRole } from '../../domain/permissions';
 import { canChangeRoundResult, isBefore, RESULT_HISTORY_MAX } from '../../domain/rounds';
 import { criteriaOf, lockedKeys, templateFor, validScores } from '../../domain/scorecard';
 import type { DemoActions, Env, Get, Set } from './types';
@@ -18,7 +21,8 @@ type Keys =
   | 'markOfferSent'
   | 'respondOffer'
   | 'handOff'
-  | 'revokeHandoff';
+  | 'revokeHandoff'
+  | 'sendDueReminders';
 
 /** Interviews, scorecards, offers, the (simulated) email log and the hand-off to the onboarding tool. */
 export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, Keys> {
@@ -73,7 +77,12 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
         type: 'email_sent', candidateId: candidate.id, by, at: email.at, detail: `Email sent: ${email.subject}`,
         ...(app ? { applicationId: app.id, jobId: app.jobId } : {}),
       };
-      set((s) => ({ emails: [...s.emails, email], activities: [...s.activities, activity] }));
+      set((s) => ({
+        emails: [...s.emails, email],
+        activities: [...s.activities, activity],
+        // Any email to a candidate a Hiring Manager rejected settles the recruiter's "send the rejection?" to-do.
+        ...(app?.rejectEmailDue ? { applications: s.applications.map((a) => (a.id === app.id ? (({ rejectEmailDue: _d, ...r }) => r)(a) : a)) } : {}),
+      }));
       return email;
     },
 
@@ -86,6 +95,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       const interview: Interview = {
         id: env.id('int'), ...rest, ...(stage ? { stage } : {}), round: input.round.trim(), place: input.place.trim(),
         status: 'scheduled', scorecards: [], createdBy: by,
+        // Each panel member gets an email with a calendar file (.ics) and a direct link to their scorecard.
+        panelMail: [{ kind: 'invite', to: [...input.interviewers], at: env.now() }],
       };
       patchApp(appId, (a) => ({ ...a, interviews: [...(a.interviews ?? []), interview] }), {
         type: 'interview_scheduled', by, detail: `${interview.round} scheduled for ${interviewTime(interview.at)}`,
@@ -106,6 +117,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
         ...iv, ...rest, stage, round: input.round.trim(), place: input.place.trim(),
         // Only a new time counts as a reschedule; fixing the room or the panel keeps the original "moved from".
         ...(moved ? { rescheduledFrom: iv.at } : {}),
+        // The panel (old and new members) gets the updated invite; its .ics replaces the old calendar entry.
+        panelMail: [...(iv.panelMail ?? []), { kind: 'update', to: [...new Set([...iv.interviewers, ...input.interviewers])], at: env.now() }],
       };
       if (!next.stage) delete next.stage;
       const what = moved ? `${interviewTime(iv.at)} → ${interviewTime(next.at)}` : 'details updated';
@@ -157,7 +170,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       const app = findApp(appId);
       const iv = app?.interviews?.find((i) => i.id === interviewId);
       if (!app || !iv || isLocked(app) || iv.status !== 'scheduled') return false;
-      patchApp(appId, (a) => ({ ...a, interviews: a.interviews?.map((i) => (i.id === interviewId ? { ...i, status: 'cancelled' } : i)) }), {
+      const mail = { kind: 'cancel' as const, to: [...iv.interviewers], at: env.now() };
+      patchApp(appId, (a) => ({ ...a, interviews: a.interviews?.map((i) => (i.id === interviewId ? { ...i, status: 'cancelled', panelMail: [...(i.panelMail ?? []), mail] } : i)) }), {
         type: 'interview_cancelled', by, detail: `${iv.round} cancelled`,
       });
       return true;
@@ -220,6 +234,8 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
       // offer whose candidate has since left Hired (they backed out) can be recorded.
       if (!app?.offer || isLocked(app) || offerFinal(app) || app.offer.status === 'declined') return false;
       if (accepted && app.offer.status === 'accepted') return false;
+      // Past its answer date the candidate can no longer answer on the portal; HR extends it (or records the answer).
+      if (offerExpired(app.offer, Date.parse(env.now())) && normalizeRole(get().users.find((u) => u.id === by)?.role ?? '') === 'Candidate') return false;
       const why = reason?.trim();
       if (!accepted && !why) return false;
       const at = env.now();
@@ -229,7 +245,30 @@ export function hiringActions(set: Set, get: Get, env: Env): Pick<DemoActions, K
         { type: 'offer_updated', by, detail: accepted ? 'Offer accepted' : `Offer declined: ${why}` },
       );
       if (accepted) advanceTo(appId, 'hired', by, 'Offer accepted');
+      // A declined offer ends the process: Rejected with "Candidate declined the offer", no rejection email.
+      // HR can still re-open the candidate (with a reason) to negotiate again.
+      else if (!isEnded(findApp(appId)?.stage ?? 'rejected')) get().moveStage(appId, 'rejected', by, why, undefined, { code: 'offer_declined' });
       return true;
+    },
+
+    sendDueReminders(now) {
+      const at = Date.parse(now ?? env.now());
+      let n = 0;
+      const next = get().applications.map((a) => {
+        if (a.handoff) return a;
+        const due = dueReminders(a, at);
+        if (!due.length) return a;
+        n += due.length;
+        return {
+          ...a,
+          interviews: a.interviews?.map((iv) => {
+            const mine = due.filter((d) => d.interviewId === iv.id).map((d) => d.mail);
+            return mine.length ? { ...iv, panelMail: [...(iv.panelMail ?? []), ...mine] } : iv;
+          }),
+        };
+      });
+      if (n) set({ applications: next });
+      return n;
     },
 
     handOff(appId, by) {

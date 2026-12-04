@@ -13,18 +13,18 @@ import type { Application, AutomationRule, DemoState, Job, Stage, StageEmail } f
 export type PipelineSetup = Required<Pick<Job, 'pipeline' | 'stageNames' | 'stageSla' | 'automations' | 'stageEmails'>>;
 
 /** Standard SLA (days a card may wait) per column; jobs and the default start from it. */
-export const STANDARD_SLA: Job['stageSla'] = { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 };
+export const STANDARD_SLA: Job['stageSla'] = { new: 2, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 5 };
 
 /**
- * The default before anyone edits it: the InApps process (CV screening → HR interview → Test / technical interview →
- * Manager interview → Offer), standard SLAs, no automation and the standard stage emails (no overrides). Names are
+ * The default before anyone edits it: the InApps process (Screening → Assessment → Technical Interview → Manager
+ * Interview → Offer), standard SLAs, no automation and the standard stage emails (no overrides). Names are
  * stored in Vietnamese; jobStageLabel shows the InApps names in the UI language.
  */
 export function initialDefaultPipeline(): PipelineSetup {
   return {
     pipeline: [...INAPPS_PIPELINE],
     stageNames: { ...INAPPS_STAGE_NAMES.vi },
-    // The full standard table (AI Screening's too, for when a job adds that column); only shown columns count.
+    // The full standard table (for when a job adds a column back); only shown columns count.
     stageSla: { ...STANDARD_SLA },
     automations: [],
     stageEmails: {},

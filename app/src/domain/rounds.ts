@@ -10,11 +10,11 @@ import type { Application, Interview, Job, Lang, Stage, User } from './types';
  */
 
 /**
- * "Quy trình InApps": New → CV screening → HR interview → Test / technical interview → Manager interview → Offer → Hired
- * (Rejected outside the flow). Mapped onto the standard stage keys so reports stay comparable across jobs.
- * DRAFT: the round list is a template awaiting HR confirmation ("Mẫu, chờ HR xác nhận các vòng").
+ * "Quy trình InApps": Applied → Screening → Assessment → Technical Interview → Manager Interview → Offer → Hired
+ * (Failed outside the flow). The standard stage keys in this order; it is also the default pipeline (DEFAULT_PIPELINE)
+ * and the standard labels read the same, so reports stay comparable across jobs.
  */
-export const INAPPS_PIPELINE: Stage[] = ['screening', 'interview', 'assessment', 'final_interview', 'offer'];
+export const INAPPS_PIPELINE: Stage[] = ['screening', 'assessment', 'interview', 'final_interview', 'offer'];
 
 export { INAPPS_STAGE_NAMES } from './pipelineConfig';
 import { INAPPS_STAGE_NAMES } from './pipelineConfig';
@@ -78,6 +78,9 @@ export function isBefore(job: JobLike, from: Stage, to: Stage, apps: Pick<Applic
  */
 const LEGACY_ROUND_NAMES: Record<string, Record<Lang, string>> = {
   'Technical interview': { en: 'Technical interview', vi: 'Phỏng vấn kỹ thuật' },
+  'Technical Interview': { en: 'Technical Interview', vi: 'Phỏng vấn chuyên môn' },
+  'Manager Interview': { en: 'Manager Interview', vi: 'Phỏng vấn quản lý' },
+  'Assessment': { en: 'Assessment', vi: 'Bài test' },
   'Final interview': { en: 'Final interview', vi: 'Phỏng vấn cuối' },
   'HR screening call': { en: 'HR screening call', vi: 'Gọi điện sàng lọc (HR)' },
   'HR interview': { en: 'HR interview', vi: 'Phỏng vấn HR' },
@@ -183,7 +186,7 @@ export function stageConversion(apps: Pick<Application, 'stage' | 'history' | 'i
 }
 
 /** Standard order for the cross-job report: New, the built-in rounds, Offer, Hired (custom columns are job-specific). */
-export const STANDARD_ORDER: Stage[] = [...FIXED_START, 'ai_screening', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired'];
+export const STANDARD_ORDER: Stage[] = [...FIXED_START, 'screening', 'assessment', 'interview', 'final_interview', 'offer', 'hired'];
 
 /** The pass-rate report for the Dashboard: one job's own columns, or the standard stages any of `jobs` runs. */
 export function passRateReport(

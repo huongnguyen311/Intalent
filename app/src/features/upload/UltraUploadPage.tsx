@@ -32,7 +32,7 @@ export function UltraUploadPage() {
   const [dragging, setDragging] = useState(false);
   const showNew = useShowNew();
   // Opens on an empty queue (or the files carried over from Standard); sample rows load only on "Show an example".
-  const { rows, running, lastRun, dismissResult, add, start, clear, resolve, retry, showExample } = useUploadQueue({
+  const { rows, running, lastRun, lastRunCandidates, lastRunPending, lastRunBatch, dismissResult, add, start, clear, resolve, retry, showExample } = useUploadQueue({
     limits: ULTRA_LIMITS,
     source: SOURCE_ULTRA_UPLOAD,
     concurrency: 20,
@@ -65,7 +65,10 @@ export function UltraUploadPage() {
   if (showNew) {
     return (
       <AppLayout title={t('nav.uploadCvs')} subtitle={t('upload.subtitle')}>
-        <UploadWorkspace mode="ultra" rows={rows} running={running} accept=".pdf,.docx,.txt" maxFiles={ULTRA_LIMITS.maxFiles} lastRun={lastRun} dismissResult={dismissResult} add={add} clear={clear} start={start} resolve={resolve} retry={retry} onShowExample={loadExample} />
+        <UploadWorkspace mode="ultra" rows={rows} running={running} accept=".pdf,.docx,.txt" maxFiles={ULTRA_LIMITS.maxFiles} lastRun={lastRun}
+          lastRunCandidates={lastRunCandidates}
+          lastRunPending={lastRunPending}
+          lastRunBatch={lastRunBatch} dismissResult={dismissResult} add={add} clear={clear} start={start} resolve={resolve} retry={retry} onShowExample={loadExample} />
       </AppLayout>
     );
   }

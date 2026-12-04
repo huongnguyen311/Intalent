@@ -1,6 +1,7 @@
 import { StatCard, type StatTone } from '../../components/StatCard';
 import { AI_MATCH_THRESHOLD, type DashboardMetrics } from '../../domain/metrics';
 import type { User } from '../../domain/types';
+import type { TKey } from '../../i18n/en';
 import { useLang, useT } from '../../i18n/i18n';
 import { useMe } from '../../store/session';
 import { useApprovals, useTodo } from '../todo/TodoList';
@@ -189,7 +190,7 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <OpenJobs jobs={metrics.openJobsList} now={now} />
-        <div className="grid content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
         <Panel title={t('dashboard.topSources')} testId="dashboard-sources">
           {metrics.topSources.length === 0 ? (
             <p className={CAPTION}>{t('dashboard.noData')}</p>
@@ -203,11 +204,13 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
             <p className={CAPTION}>{t('dashboard.noData')}</p>
           ) : (
             <ol className="space-y-3">
-              {metrics.topRejectReasons.slice(0, 4).map((r, i) => (
-                <li key={r.reason} title={`${r.reason}: ${r.count}`} className="flex items-center gap-3 text-sm">
+              {metrics.topRejectReasons.slice(0, 4).map((r, i) => {
+                const label = r.code ? t(`reject.${r.code}` as TKey) : r.reason;
+                return (
+                <li key={r.reason} title={`${label}: ${r.count}`} className="flex items-center gap-3 text-sm">
                   <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 text-xs font-bold tabular-nums text-slate-500 dark:bg-white/10 dark:text-gray-300">{i + 1}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-slate-700 dark:text-gray-200">{r.reason}</span>
+                    <span className="block truncate text-slate-700 dark:text-gray-200">{label}</span>
                     {/* Neutral bar: secondary context, not a headline series. */}
                     <span className="mt-1.5 block h-1 rounded bg-slate-100 dark:bg-white/10">
                       <span className="block h-1 rounded bg-slate-400 dark:bg-gray-500" style={{ width: `${(100 * r.count) / maxReason}%` }} />
@@ -215,8 +218,12 @@ export function RecruitmentRow({ metrics, recruiters, recruiterFilter, onRecruit
                   </span>
                   <span className="w-6 shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{r.count}</span>
                 </li>
-              ))}
+                );
+              })}
             </ol>
+          )}
+          {metrics.closedOut.withdrawn > 0 && (
+            <p data-testid="dashboard-left" className={`${CAPTION} mt-3`}>{t('dashboard.candidateLeft', { n: metrics.closedOut.withdrawn })}</p>
           )}
         </Panel>
         </div>

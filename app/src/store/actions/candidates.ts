@@ -7,8 +7,19 @@ function union(a: string[], b: string[] = []): string[] {
   return [...new Set([...a, ...b])];
 }
 
-export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'upsertCandidate' | 'updateCandidate' | 'anonymizeCandidate' | 'revealContact' | 'logContactExport' | 'logParseFailure' | 'logMatchingExport'> {
+export function candidateActions(set: Set, get: Get, env: Env): Pick<DemoActions, 'upsertCandidate' | 'updateCandidate' | 'anonymizeCandidate' | 'revealContact' | 'logContactExport' | 'logParseFailure' | 'logMatchingExport' | 'tagUploadBatch'> {
   return {
+    tagUploadBatch(batch, candidateId) {
+      const c = get().candidates.find((x) => x.id === candidateId);
+      if (!c) return false;
+      set((s) => ({
+        uploadBatches: (s.uploadBatches ?? []).some((b) => b.id === batch.id) ? s.uploadBatches : [...(s.uploadBatches ?? []), batch],
+        candidates: s.candidates.map((x) =>
+          x.id === candidateId && !(x.uploadBatches ?? []).includes(batch.id) ? { ...x, uploadBatches: [...(x.uploadBatches ?? []), batch.id] } : x),
+      }));
+      return true;
+    },
+
     updateCandidate(id, patch, by, opts) {
       const existing = get().candidates.find((c) => c.id === id);
       if (!existing) return { ok: false, reason: 'not_found' };

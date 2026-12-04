@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatMoney, shortDate } from '../../domain/hiring';
+import { offerExpired } from '../../domain/offerExpiry';
 import type { Application, Offer } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
@@ -33,7 +34,8 @@ export function OfferResponse({ app, offer, userId, onDone }: { app: Application
       {offer.status === 'accepted' && <p className="font-bold">{t('portal.offer.accepted')}</p>}
       {offer.status === 'declined' && <p className="font-bold text-ink-muted">{t('portal.offer.declined')}</p>}
 
-      {offer.status === 'sent' && mode === 'idle' && (
+      {offerExpired(offer) && <p role="alert" data-testid="portal-offer-expired" className="font-bold text-red-700">{t('portal.offer.expired')}</p>}
+      {offer.status === 'sent' && !offerExpired(offer) && mode === 'idle' && (
         <div className="flex gap-2 pt-1 flex-wrap">
           <button type="button" onClick={() => setMode('accept')} className={`${BTN} bg-emerald-600 text-white`}>{t('portal.offer.accept')}</button>
           <button type="button" onClick={() => setMode('decline')} className={`${BTN} bg-white ring-1 ring-emerald-200 text-emerald-800`}>{t('portal.offer.decline')}</button>

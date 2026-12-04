@@ -1,5 +1,6 @@
 import { copySetup } from '../../domain/defaultPipeline';
 import { isPublished } from '../../domain/jobOpenDate';
+import { closeOutPlan } from '../../domain/jobClose';
 import type { Job } from '../../domain/types';
 import { actorOf, logAudit } from './audit';
 import type { DemoActions, Env, Get, Set } from './types';
@@ -11,6 +12,7 @@ export function jobActions(
 ): Pick<
   DemoActions,
   'createJob' | 'updateJob' | 'setJobStatus' | 'requestJobApproval' | 'approveJob' | 'rejectJob' | 'setDefaultPipeline' | 'applyPipelineSetup'
+  | 'closeJob' | 'dismissFilledBanner'
 > {
   const touch = (id: string, change: (j: Job) => Partial<Job>): boolean => {
     if (!get().jobs.some((j) => j.id === id)) return false;
@@ -46,6 +48,19 @@ export function jobActions(
       touch(id, () => ({ ...patch, ...(patch.title !== undefined ? { title: patch.title.trim() } : {}) })),
 
     setJobStatus,
+
+    closeJob(id, by, code) {
+      const job = get().jobs.find((j) => j.id === id);
+      if (!job || job.status === 'closed' || job.status === 'draft' || job.status === 'pending_approval') return null;
+      const plan = closeOutPlan(get().applications.filter((a) => a.jobId === id), new Date(env.now()));
+      // Everyone still in the process is rejected with the same reason (their upcoming rounds are cancelled by the
+      // move); candidates who already hold a sent offer stay for HR to settle one by one.
+      const rejected = plan.reject.filter((a) => get().moveStage(a.id, 'rejected', by, undefined, undefined, { code }));
+      setJobStatus(id, 'closed');
+      return { rejected: rejected.map((a) => a.id), keptOffers: plan.keepOffers.map((a) => a.id), cancelledRounds: plan.upcomingRounds };
+    },
+
+    dismissFilledBanner: (id, hired) => touch(id, () => ({ filledBannerDismissedAt: hired })),
 
     setDefaultPipeline(setup) {
       set({ defaultPipeline: copySetup(setup) });

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { isFixtureMode } from '../../data/fixtureMockup';
 import type { DashboardMetrics } from '../../domain/metrics';
 import { jobsInScope } from '../../domain/permissions';
-import { DEFAULT_PIPELINE, FIXED_START } from '../../domain/pipelineConfig';
 import { forwardOrder, STANDARD_ORDER } from '../../domain/rounds';
 import { stageLabel } from '../../domain/stages';
 import type { Job, Stage } from '../../domain/types';
@@ -14,7 +13,8 @@ import { CAPTION } from './DashboardWidgets';
 type Step = { stage: Stage; reached: number; pass?: number };
 
 const pct = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0);
-const CORE = new Set<Stage>([...FIXED_START, ...DEFAULT_PIPELINE, 'hired']);
+// The mockup fixture's rule keeps the columns the default board had when the mockup was made (no Assessment).
+const CORE = new Set<Stage>(['new', 'screening', 'interview', 'final_interview', 'offer', 'hired']);
 /**
  * Most tiers the funnel shape takes before they get too thin to read (each tier is a 44px row).
  * Past that (all optional stages on, or job-specific custom columns) the funnel switches to plain rows.
@@ -22,7 +22,7 @@ const CORE = new Set<Stage>([...FIXED_START, ...DEFAULT_PIPELINE, 'hired']);
 export const MAX_BARS = 8;
 
 /**
- * The steps worth drawing: the default pipeline always, an optional stage (AI Screening, Assessment)
+ * The steps worth drawing: the default pipeline always, an optional stage (e.g. a custom column)
  * only when someone actually stopped there. Skipping counts as passing through, so a stage nobody
  * stopped at carries the same count as the step after it and would only add a 100% step.
  */

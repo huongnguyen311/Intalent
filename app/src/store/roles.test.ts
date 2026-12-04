@@ -49,7 +49,8 @@ describe('permissions', () => {
 
   it('lets Hiring Managers only advance one step or reject', () => {
     const hm = user('Hiring Manager');
-    expect(canMoveTo(hm, { stage: 'screening' }, 'interview')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'screening' }, 'assessment')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'screening' }, 'interview')).toBe(false);
     expect(canMoveTo(hm, { stage: 'screening' }, 'offer')).toBe(false);
     expect(canMoveTo(hm, { stage: 'interview' }, 'new')).toBe(false);
     expect(canMoveTo(hm, { stage: 'offer' }, 'hired')).toBe(false);

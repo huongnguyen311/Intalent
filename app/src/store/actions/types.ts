@@ -27,6 +27,7 @@ import type {
   SuggestField,
   CvVersion,
   SentEmail,
+  UploadBatch,
   Stage,
   TaxonomyItem,
   User,
@@ -86,7 +87,17 @@ export interface DemoActions {
    */
   moveStage(appId: string, to: Stage, by: string, reason?: string, note?: string, opts?: { code?: RejectCode; ruleId?: string; cancelUpcoming?: boolean }): boolean;
   /** Appends a new AI evaluation version and clears `aiPending`, then runs the job's automation rules (none = the card stays). Undefined for unknown or handed-off applications. */
-  runAiEvaluation(appId: string, by: string): AiEvaluation | undefined;
+  runAiEvaluation(appId: string, by: string, opts?: { rules?: boolean }): AiEvaluation | undefined;
+  /** Re-scores every in-process application of the open jobs using this JD; never runs the rules. Returns how many were scored. */
+  rescoreJd(jdId: string, by: string): number;
+  /** HR agrees with a rule's rejection: the "waiting for HR" mark goes (a rejection email may follow). */
+  confirmAutoReject(appId: string, by: string): boolean;
+  /** HR disagrees with a rule's rejection: the card goes back to the column it was rejected from. */
+  undoAutoReject(appId: string, by: string): boolean;
+  /** The recruiter decided not to email a candidate a Hiring Manager rejected. */
+  dismissRejectEmail(appId: string, by: string): boolean;
+  /** Records a profile as part of an upload run (created or merged by it), creating the run on first use. */
+  tagUploadBatch(batch: UploadBatch, candidateId: string): boolean;
   /** Applies the job's matching automation rules (chained, at most a few hops); returns how many moves were made. */
   runAutomations(appId: string): number;
   /** Refuses blank text and unknown applications. */
@@ -115,6 +126,13 @@ export interface DemoActions {
   applyPipelineSetup(jobIds: string[], setup: import('../../domain/defaultPipeline').PipelineSetup): number;
   /** Re-opening a draft or closed job restarts its days-open clock. */
   setJobStatus(id: string, status: Job['status']): boolean;
+  /**
+   * Closes an open / on-hold job: everyone still in its process moves to Rejected with `code` (their upcoming rounds
+   * are cancelled), except candidates holding a sent offer, who stay for HR. Null when the job cannot be closed.
+   */
+  closeJob(id: string, by: string, code: RejectCode): { rejected: string[]; keptOffers: string[]; cancelledRounds: number } | null;
+  /** "Later" on the headcount-reached banner, for this hired count. */
+  dismissFilledBanner(id: string, hired: number): boolean;
   /** Draft -> pending_approval; the request is stamped with the signed-in user. */
   requestJobApproval(id: string): boolean;
   /** pending_approval -> open (published). */
@@ -180,6 +198,11 @@ export interface DemoActions {
   markOfferSent(appId: string, by: string): boolean;
   /** Only a sent offer can be answered; declining needs a reason; accepting moves the card to Hired. */
   respondOffer(appId: string, accepted: boolean, by: string, reason?: string): boolean;
+  /**
+   * The (simulated) mail server's clock: records every panel reminder now due (24 hours before a round; 24 hours after
+   * it to members without a scorecard), each once. Returns how many were sent. `now` defaults to the store clock.
+   */
+  sendDueReminders(now?: string): number;
   /** Hired with an accepted offer only; afterwards the application is read-only. */
   handOff(appId: string, by: string): boolean;
   /** Takes a hire back from the hand-off (they backed out, or it was sent by mistake); the reason is required and logged. */

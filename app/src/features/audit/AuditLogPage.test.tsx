@@ -26,15 +26,15 @@ beforeEach(() => {
 describe('stage names in activity logs (#19)', () => {
   it('the audit log shows UI stage names, the job\'s own names first, never raw ids', () => {
     render(<MemoryRouter><AuditLogPage /></MemoryRouter>);
-    expect(screen.getByText('Moved to HR Screening')).toBeInTheDocument();
-    expect(screen.getByText('1st Interview → Panel')).toBeInTheDocument();
+    expect(screen.getByText('Moved to Screening')).toBeInTheDocument();
+    expect(screen.getByText('Technical Interview → Panel')).toBeInTheDocument();
     expect(screen.getByText('Panel → Rejected [Salary expectation too high]: too high', { exact: false })).toBeInTheDocument();
     expect(screen.queryByText(/final_interview|Moved to screening/)).toBeNull();
   });
 
   it('search finds a row by its displayed stage name', () => {
     render(<MemoryRouter><AuditLogPage /></MemoryRouter>);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search details' }), { target: { value: 'hr screening' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search details' }), { target: { value: 'to screening' } });
     expect(screen.getAllByTestId('audit-row')).toHaveLength(1);
   });
 
@@ -42,7 +42,7 @@ describe('stage names in activity logs (#19)', () => {
     useStore.setState((s) => ({ ui: { ...s.ui, lang: 'vi' } }));
     render(<MemoryRouter><ActivityHistory candidateId={useStore.getState().candidates[0].id} /></MemoryRouter>);
     expect(screen.queryByText(/screening|interview/)).toBeNull();
-    expect(screen.getByText('Phỏng vấn vòng 1 → Panel')).toBeInTheDocument();
+    expect(screen.getByText('Phỏng vấn chuyên môn → Panel')).toBeInTheDocument();
   });
 });
 

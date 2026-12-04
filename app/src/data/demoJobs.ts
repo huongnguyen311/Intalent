@@ -1,5 +1,6 @@
 import { evaluateApplication, requirementsForJob } from '../domain/aiEvaluation';
 import { creditedCampaign } from '../domain/campaigns';
+import { STANDARD_SLA } from '../domain/defaultPipeline';
 import { isPublished, jobStartedAt } from '../domain/jobOpenDate';
 import { jobPostFromJd } from '../domain/jobPost';
 import type { Activity, Application, DemoState, Jd, Job, Stage } from '../domain/types';
@@ -11,13 +12,19 @@ import { fitsJob } from './titleFit';
  * overdue, a sent-back draft, with and without a campaign, 0 to many applicants, and a second page.
  * Added after the rest of the seed and draws no rng, so the existing jobs, applicants and scores stay the same.
  */
-const SLA: Job['stageSla'] = { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 3 };
+/** Every demo job runs the workspace default (the InApps process, standard SLAs); job-9 shortens its offer window. */
+const SLA: Job['stageSla'] = STANDARD_SLA;
 const MIL = 1_000_000;
 
 type Plan = {
   job: Omit<Job, 'stageSla' | 'openedAt' | 'targetHiringDate' | 'employment'> & { openedDaysAgo: number; dueInDays?: number; updatedDaysAgo?: number };
-  /** Stages of the applicants to add; `pick` takes the best- or worst-matching candidates for the JD. */
-  apps?: { stages: Stage[]; pick: 'best' | 'worst' | 'any' };
+  /**
+   * Stages of the applicants to add; `pick` takes the best- or worst-matching candidates for the JD. `withdrew`: the
+   * indexes (into `stages`) of Rejected applicants who withdrew themselves (reason "other").
+   */
+  apps?: { stages: Stage[]; pick: 'best' | 'worst' | 'any'; withdrew?: number[] };
+  /** Overrides on the standard SLA (a job HR tuned on purpose). */
+  sla?: Job['stageSla'];
 };
 
 const PLANS: Plan[] = [
@@ -25,14 +32,16 @@ const PLANS: Plan[] = [
     job: { id: 'job-8', jdId: 'jd-2026-002', title: 'Junior Frontend Developer', status: 'open', department: 'Engineering', location: 'Ho Chi Minh City', level: 'Junior',
       workplace: 'onsite', headcount: 3, hiringPriority: 'normal', salaryMin: 15 * MIL, salaryMax: 25 * MIL, currency: 'VND', showSalary: true,
       hiringManager: 'u-thu', collaborators: ['u-tien', 'u-huy'], campaignId: 'camp-1', minYears: 1, openedDaysAgo: 30, dueInDays: 50 },
-    apps: { stages: ['new', 'screening', 'interview', 'interview', 'offer', 'hired'], pick: 'best' },
+    apps: { stages: ['new', 'screening', 'assessment', 'assessment', 'offer', 'hired'], pick: 'best' },
   },
   {
     job: { id: 'job-9', jdId: 'jd-2026-005', title: 'Backend Engineer (Node.js)', status: 'open', department: 'Engineering', location: 'Ho Chi Minh City', level: 'Middle',
       workplace: 'hybrid', headcount: 2, hiringPriority: 'critical', urgencyReason: 'The client’s payments launch is in 3 weeks; two backend seats on the squad are still empty.',
       salaryMin: 30 * MIL, salaryMax: 45 * MIL, currency: 'VND', showSalary: true, hiringManager: 'u-nam', collaborators: ['u-tien', 'u-linh'],
       minYears: 3, openedDaysAgo: 40, dueInDays: -3 },
-    apps: { stages: ['new', 'new', 'ai_screening', 'screening', 'interview', 'interview', 'final_interview', 'rejected'], pick: 'any' },
+    apps: { stages: ['new', 'new', 'screening', 'screening', 'assessment', 'assessment', 'final_interview', 'rejected'], pick: 'any' },
+    // A critical hire: offers must go out within 3 days (the demo's "customized" job, see buildSeed).
+    sla: { offer: 3 },
   },
   {
     job: { id: 'job-10', jdId: 'jd-2026-008', title: 'Project Manager (Offshore Delivery)', status: 'on_hold', department: 'Delivery', location: 'Ho Chi Minh City', level: 'Manager',
@@ -63,13 +72,13 @@ const PLANS: Plan[] = [
       workplace: 'hybrid', headcount: 1, hiringPriority: 'urgent', urgencyReason: 'Replacing the mobile lead who leaves next month.',
       salaryMin: 60 * MIL, salaryMax: 85 * MIL, currency: 'VND', showSalary: true, hiringManager: 'u-nam', collaborators: ['u-linh', 'u-tien'],
       campaignId: 'camp-2', minYears: 5, openedDaysAgo: 18, dueInDays: 10 },
-    apps: { stages: ['new', 'ai_screening', 'screening', 'rejected'], pick: 'worst' },
+    apps: { stages: ['new', 'screening', 'screening', 'rejected'], pick: 'worst' },
   },
   {
     job: { id: 'job-15', jdId: 'jd-2026-003', title: 'Solution Architect', status: 'closed', department: 'Engineering', location: 'Remote', level: 'Lead',
       workplace: 'remote', headcount: 1, hiringPriority: 'high', salaryMin: 60 * MIL, salaryMax: 90 * MIL, currency: 'VND', showSalary: false,
       hiringManager: 'u-nam', collaborators: ['u-huy'], openedDaysAgo: 120, dueInDays: -30, updatedDaysAgo: 25 },
-    apps: { stages: ['hired', 'rejected', 'rejected', 'withdrawn'], pick: 'any' },
+    apps: { stages: ['hired', 'rejected', 'rejected', 'rejected'], pick: 'any', withdrew: [3] },
   },
   {
     job: { id: 'job-16', jdId: 'jd-2026-002', title: 'Frontend Team Lead', status: 'pending_approval', department: 'Engineering', location: 'Ho Chi Minh City', level: 'Lead',
@@ -164,8 +173,8 @@ const STAFF = ['u-huy', 'u-tien', 'u-linh', 'u-tien', 'u-chau', 'u-tien'];
  * Draft / pending / closed jobs stay empty: candidates can only be added to open jobs.
  */
 const EXTRA_APPS: Record<string, NonNullable<Plan['apps']>> = {
-  'job-7': { stages: ['new', 'new', 'ai_screening', 'screening', 'interview', 'rejected'], pick: 'best' },
-  'job-17': { stages: ['new', 'new', 'ai_screening'], pick: 'any' },
+  'job-7': { stages: ['new', 'new', 'screening', 'screening', 'interview', 'rejected'], pick: 'best' },
+  'job-17': { stages: ['new', 'new', 'screening'], pick: 'any' },
   // A hire on an open job with an accepted offer, not handed off yet, so the hand-off can be tried (the other open-job hire is done).
   'job-9': { stages: ['hired'], pick: 'best' },
 };
@@ -197,14 +206,14 @@ export function withDemoJobs(base: DemoState, now: number, records: (apps: Appli
   /** When each planned job was created; drafts and pending jobs have no open date, but their cards still need a timeline. */
   const startedAt = new Map<string, string>();
 
-  for (const { job: { openedDaysAgo, dueInDays, updatedDaysAgo, ...j } } of PLANS) {
+  for (const { job: { openedDaysAgo, dueInDays, updatedDaysAgo, ...j }, sla } of PLANS) {
     const jd = s.jds.find((x) => x.id === j.jdId)!;
     startedAt.set(j.id, daysAgo(openedDaysAgo));
     const job: Job = {
       ...jobPostFromJd(jd),
       ...j,
       employment: 'Full-time',
-      stageSla: SLA,
+      stageSla: { ...SLA, ...sla },
       ...(isPublished(j.status) ? { openedAt: daysAgo(openedDaysAgo) } : {}),
       ...(dueInDays !== undefined ? { targetHiringDate: daysAgo(-dueInDays).slice(0, 10) } : {}),
       ...(updatedDaysAgo !== undefined ? { updatedAt: daysAgo(updatedDaysAgo) } : {}),
@@ -253,7 +262,11 @@ export function withDemoJobs(base: DemoState, now: number, records: (apps: Appli
         ...(camp ? { source: camp.name, via: 'campaign' as const, campaignId: camp.id } : { source: 'Careers page', via: 'careers' as const }),
         addedBy: by, addedAt: history[0].at, stageEnteredAt: history[history.length - 1].at, history,
         ratings: [], comments: [],
-        ...(stage === 'rejected' ? { rejectedReason: 'Not a fit for this role', rejectedCode: 'skills' as const } : {}),
+        ...(stage === 'rejected'
+          ? plan.withdrew?.includes(i)
+            ? { rejectedReason: 'Candidate withdrew', rejectedCode: 'withdrew' as const }
+            : { rejectedReason: 'Not a fit for this role', rejectedCode: 'skills' as const }
+          : {}),
         aiEvaluations: [evaluateApplication(c, req, daysAgo(entered), `ai-${id}`)],
       });
       activities.push({ type: 'added_to_pipeline', candidateId: c.id, applicationId: id, jobId: job.id, by, at: history[0].at, detail: `Added to ${job.title}${camp ? ` via ${camp.name}` : ''}` });

@@ -24,7 +24,6 @@ export function JobStatusBadge({ status }: { status: Job['status'] }) {
 
 export const STAGE_COLOR: Record<Stage, string> = {
   new: '#94a3b8',
-  ai_screening: '#06b6d4',
   screening: '#3b82f6',
   interview: '#8b5cf6',
   assessment: '#a855f7',

@@ -32,6 +32,8 @@ export interface CandidateQuery {
   addedFrom?: string;
   /** Added to the pool on or before this local day (YYYY-MM-DD, inclusive). */
   addedTo?: string;
+  /** Created or merged by this CV upload run (UploadBatch id), so merged profiles with an older pool date are found too. */
+  batch?: string;
 }
 
 /* "Added to pool" date range: weekly / monthly CV reports count profiles created between two local days. */
@@ -177,6 +179,7 @@ export function filterCandidates(
     if (q.location && c.location !== q.location) return false;
     if (q.domain && !c.domains.includes(q.domain)) return false;
     if (q.gap && !matchesGap(c, q.gap, now)) return false;
+    if (q.batch && !(c.uploadBatches ?? []).includes(q.batch)) return false;
     if (q.since && !inPeriod(c, q.since, now)) return false;
     if (added) {
       const at = Date.parse(c.createdAt);
@@ -225,6 +228,7 @@ export function poolStateFromParams(p: URLSearchParams): PoolState {
     stack: str(p.get('stack')),
     english: str(p.get('english')),
     owner: str(p.get('owner')),
+    batch: str(p.get('batch')),
     tags: list(p.get('tags')),
     openToWork: bool(p.get('open')),
     inPipeline: bool(p.get('pipeline')),
@@ -243,7 +247,7 @@ export function poolStateFromParams(p: URLSearchParams): PoolState {
   };
 }
 
-const POOL_KEYS = ['q', 'seniority', 'stack', 'english', 'owner', 'tags', 'open', 'pipeline', 'location', 'domain', 'gap', 'since', 'from', 'to', 'sort', 'page'];
+const POOL_KEYS = ['q', 'seniority', 'stack', 'english', 'owner', 'batch', 'tags', 'open', 'pipeline', 'location', 'domain', 'gap', 'since', 'from', 'to', 'sort', 'page'];
 
 /** Writes the pool state over `base`, keeping params the pool does not own (fixture, tab). */
 export function poolStateToParams({ q, sort, page }: PoolState, base: URLSearchParams = new URLSearchParams()): URLSearchParams {
@@ -258,6 +262,7 @@ export function poolStateToParams({ q, sort, page }: PoolState, base: URLSearchP
   put('stack', q.stack);
   put('english', q.english);
   put('owner', q.owner);
+  put('batch', q.batch);
   put('tags', q.tags?.join(','));
   put('open', flag(q.openToWork));
   put('pipeline', flag(q.inPipeline));

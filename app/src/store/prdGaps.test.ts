@@ -27,7 +27,7 @@ const store = () => createDemoStore(memoryStorage(), () => NOW);
 
 describe('PRD 3.5 pipeline stages', () => {
   it('follows the PRD order and ends with Hired / Rejected / Withdrawn', () => {
-    expect(STAGES).toEqual(['new', 'ai_screening', 'screening', 'interview', 'assessment', 'final_interview', ...CUSTOM_STAGES, 'offer', 'hired', 'rejected', 'withdrawn']);
+    expect(STAGES).toEqual(['new', 'screening', 'assessment', 'interview', 'final_interview', ...CUSTOM_STAGES, 'offer', 'hired', 'rejected', 'withdrawn']);
     expect(END_STAGES).toEqual(['hired', 'rejected', 'withdrawn']);
   });
 
@@ -39,8 +39,10 @@ describe('PRD 3.5 pipeline stages', () => {
 
   it('a Hiring Manager moves one step forward through the new stages, never to Withdrawn', () => {
     const hm = { role: 'Hiring Manager' } as never;
-    expect(canMoveTo(hm, { stage: 'interview' }, 'assessment')).toBe(true);
-    expect(canMoveTo(hm, { stage: 'assessment' }, 'final_interview')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'screening' }, 'assessment')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'assessment' }, 'interview')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'interview' }, 'final_interview')).toBe(true);
+    expect(canMoveTo(hm, { stage: 'interview' }, 'assessment')).toBe(false);
     expect(canMoveTo(hm, { stage: 'interview' }, 'offer')).toBe(false);
     expect(canMoveTo(hm, { stage: 'interview' }, 'withdrawn')).toBe(false);
     expect(canMoveTo({ role: 'Recruiter' } as never, { stage: 'interview' }, 'withdrawn')).toBe(true);

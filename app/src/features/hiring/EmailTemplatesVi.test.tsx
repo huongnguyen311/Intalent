@@ -28,9 +28,9 @@ const s = () => useStore.getState();
 const screeningApp = () => s().applications.find((a) => a.stage === 'screening' && !a.handoff && s().candidates.find((c) => c.id === a.candidateId)?.email)!;
 
 describe('email template library', () => {
-  it('has 8 templates, each with an English and a Vietnamese subject and body', () => {
+  it('has 9 templates, each with an English and a Vietnamese subject and body', () => {
     const tpls = buildSeed().prompts.filter((p) => p.id.startsWith('email-'));
-    expect(tpls).toHaveLength(8);
+    expect(tpls).toHaveLength(9);
     expect(tpls.map((p) => p.id)).toEqual(expect.arrayContaining(Object.values(TEMPLATE)));
     for (const p of tpls) {
       expect(p.text.trim()).not.toBe('');
@@ -298,11 +298,11 @@ describe('per-stage email setting', () => {
   });
 
   describe('"Round passed" sent with a stage move', () => {
-    /** A job-1 card on the InApps process in Phỏng vấn HR, with Bài test set to send "Round passed" in `mode`. */
+    /** A job-1 card on the InApps process in Bài test, with Phỏng vấn chuyên môn set to send "Round passed" in `mode`. */
     function hrCard(mode: 'ask' | 'auto') {
-      const app = s().applications.find((a) => a.jobId === 'job-1' && a.stage === 'interview' && !a.handoff && s().candidates.find((c) => c.id === a.candidateId)?.email)!;
+      const app = s().applications.find((a) => a.jobId === 'job-1' && a.stage === 'assessment' && !a.handoff && s().candidates.find((c) => c.id === a.candidateId)?.email)!;
       useStore.setState({
-        jobs: s().jobs.map((j) => (j.id === 'job-1' ? { ...j, ...inappsProcess('vi'), stageEmails: { assessment: { template: TEMPLATE.roundPassed, mode } } } : j)),
+        jobs: s().jobs.map((j) => (j.id === 'job-1' ? { ...j, ...inappsProcess('vi'), stageEmails: { interview: { template: TEMPLATE.roundPassed, mode } } } : j)),
         // No interview record at all: {{round}} still comes from the column being left.
         applications: s().applications.map((a) => (a.id === app.id ? { ...a, interviews: undefined } : a)),
       });
@@ -314,30 +314,30 @@ describe('per-stage email setting', () => {
       const app = hrCard('auto');
       const before = s().emails.length;
       vi.mocked(toast).mockClear();
-      render(<Harness appId={app.id} to="assessment" />);
+      render(<Harness appId={app.id} to="interview" />);
       fireEvent.click(screen.getByRole('button', { name: 'go' }));
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
       expect(s().emails).toHaveLength(before + 1);
       const mail = lastMail();
       expect(mail).toMatchObject({ templateId: TEMPLATE.roundPassed, applicationId: app.id, auto: true });
-      expect(mail.body).toContain('đã vượt qua vòng Phỏng vấn HR cho vị trí');
-      expect(mail.body).toContain('Bước tiếp theo: Bài test / PV kỹ thuật');
+      expect(mail.body).toContain('đã vượt qua vòng Bài test cho vị trí');
+      expect(mail.body).toContain('Bước tiếp theo: Phỏng vấn chuyên môn');
       expect(vi.mocked(toast)).not.toHaveBeenCalledWith(expect.anything(), 'error');
     });
 
     it('uses the latest round held in the column left even when a later round is booked; ticked in ask mode = manual', () => {
       const app = hrCard('ask');
-      s().scheduleInterview(app.id, { round: 'Phỏng vấn HR', stage: 'interview', at: '2026-01-05T10:00', durationMin: 30, mode: 'phone', place: '', interviewers: ['u-huy'] }, 'u-admin', { advance: false });
-      s().scheduleInterview(app.id, { round: 'Bài test', stage: 'assessment', at: '2099-01-10T10:00', durationMin: 60, mode: 'online', place: 'x', interviewers: ['u-quang'] }, 'u-admin', { advance: false });
-      render(<Harness appId={app.id} to="assessment" />);
+      s().scheduleInterview(app.id, { round: 'Bài test', stage: 'assessment', at: '2026-01-05T10:00', durationMin: 90, mode: 'online', place: 'x', interviewers: ['u-quang'] }, 'u-admin', { advance: false });
+      s().scheduleInterview(app.id, { round: 'Phỏng vấn chuyên môn', stage: 'interview', at: '2099-01-10T10:00', durationMin: 60, mode: 'online', place: 'x', interviewers: ['u-quang'] }, 'u-admin', { advance: false });
+      render(<Harness appId={app.id} to="interview" />);
       fireEvent.click(screen.getByRole('button', { name: 'go' }));
       const dialog = screen.getByRole('dialog');
       fireEvent.click(within(dialog).getByRole('checkbox', { name: /Email the candidate/ }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
       const mail = lastMail();
       expect(mail.templateId).toBe(TEMPLATE.roundPassed);
-      expect(mail.body).toContain('vượt qua vòng Phỏng vấn HR');
-      expect(mail.body).toContain('Bước tiếp theo: Bài test / PV kỹ thuật');
+      expect(mail.body).toContain('vượt qua vòng Bài test');
+      expect(mail.body).toContain('Bước tiếp theo: Phỏng vấn chuyên môn');
       expect(mail.body).not.toContain('Phỏng vấn quản lý');
       expect(mail.auto).toBeUndefined();
     });
@@ -370,14 +370,14 @@ describe('persisted state from before the Vietnamese templates', () => {
 
   it('gets the new templates and the Vietnamese versions, keeping edits', () => {
     const seed = buildSeed();
-    const newIds: string[] = [TEMPLATE.reschedule, TEMPLATE.thanks, TEMPLATE.roundPassed];
+    const newIds: string[] = [TEMPLATE.reschedule, TEMPLATE.thanks, TEMPLATE.roundPassed, TEMPLATE.cancelled];
     const old = seed.prompts
       .filter((p) => !newIds.includes(p.id))
       .map(({ subjectVi: _s, textVi: _t, ...p }) => (p.id === TEMPLATE.rejection ? { ...p, text: 'Edited EN' } : p));
     const raw = JSON.stringify({ version: PERSIST_VERSION, state: { ...seed, prompts: old } });
     const st = createDemoStore(memoryStorage({ [PERSIST_KEY]: raw })).getState();
     const emails = st.prompts.filter((p) => p.id.startsWith('email-'));
-    expect(emails).toHaveLength(8);
+    expect(emails).toHaveLength(9);
     expect(emails.every((p) => !!p.textVi && !!p.subjectVi)).toBe(true);
     expect(st.prompts.find((p) => p.id === TEMPLATE.rejection)).toMatchObject({ text: 'Edited EN', subjectVi: 'Kết quả ứng tuyển – {{job}}', subject: 'Your application – {{job}}' });
   });

@@ -2,6 +2,7 @@ import { createJSONStorage, type PersistOptions } from 'zustand/middleware';
 import { buildSeed } from '../data/seed';
 import type { DemoState, Prompt } from '../domain/types';
 import { applyBackfills } from './backfills';
+import { removeAiScreening } from './removeAiScreening';
 import { initialDefaultPipeline } from '../domain/defaultPipeline';
 
 export const PERSIST_KEY = 'intalent-demo';
@@ -26,6 +27,7 @@ export function pickData(s: DemoState): DemoState {
     ...(s.company ? { company: s.company } : {}),
     ...(s.backfills ? { backfills: s.backfills } : {}),
     ...(s.defaultPipeline ? { defaultPipeline: s.defaultPipeline } : {}),
+    ...(s.uploadBatches ? { uploadBatches: s.uploadBatches } : {}),
   };
 }
 
@@ -84,14 +86,15 @@ export function persistOptions<T extends DemoState>(
         const withVi = vi ? { ...p, subjectVi: vi.subjectVi, textVi: vi.textVi } : p;
         return withSubject(withVi, seed.prompts.find((x) => x.id === p.id));
       });
-      const merged: DemoState = {
+      // AI Screening is no longer a stage: older saves get it folded into Screening (every workspace, every load).
+      const merged: DemoState = removeAiScreening({
         ...persisted,
         emails: persisted.emails ?? [],
         prompts: [...prompts, ...missingTemplates],
         ui: { ...seed.ui, ...persisted.ui },
         // Saves from before the workspace default pipeline get the initial one (the InApps process).
         defaultPipeline: persisted.defaultPipeline ?? initialDefaultPipeline(),
-      };
+      });
       // New demo data (e.g. the InApps rounds on job-8/9) reaches saves made before it, once, in the demo workspace only.
       return { ...current, ...(name === PERSIST_KEY ? applyBackfills(merged, Date.now(), seed) : merged) };
     },

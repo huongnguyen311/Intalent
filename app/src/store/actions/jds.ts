@@ -1,4 +1,5 @@
 import type { Jd } from '../../domain/types';
+import { jdRequirements } from '../../domain/jdExtract';
 import type { DemoActions, Env, Get, Set } from './types';
 import { actorOf, logAudit } from './audit';
 
@@ -52,7 +53,12 @@ export function jdActions(
     },
 
     updateJd(id, patch) {
-      const ok = touch(id, { ...patch, ...(patch.title !== undefined ? { title: patch.title.trim() } : {}) });
+      const before = get().jds.find((j) => j.id === id);
+      const req = (jd: Jd) => JSON.stringify(jdRequirements(jd, get().taxonomy));
+      const next = before && { ...before, ...patch };
+      // Scores made before a change of the scoring criteria read "scored on the old JD" until re-scored.
+      const criteria = before && next && req(before) !== req(next as Jd) ? { criteriaChangedAt: env.now() } : {};
+      const ok = touch(id, { ...patch, ...criteria, ...(patch.title !== undefined ? { title: patch.title.trim() } : {}) });
       const jd = get().jds.find((j) => j.id === id);
       if (ok && jd) logAudit(set, get, env.now(), { type: 'jd_updated', jdId: id, detail: `JD edited: ${jd.code} (${Object.keys(patch).join(', ')})` });
       return ok;

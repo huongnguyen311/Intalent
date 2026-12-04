@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { showFilledBanner } from '../../domain/jobClose';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '../../components/AppLayout';
 import { BackButton } from '../../components/BackButton';
@@ -47,7 +48,8 @@ export function JobDetailPage() {
     candidates: useStore((s) => s.applications.filter((a) => a.jobId === id).length),
     campaigns: useStore((s) => s.campaigns.filter((c) => !!id && campaignJobIds(c, { jobs: s.jobs, applications: s.applications }).includes(id)).length),
   };
-  const { actionsFor, dialog } = useJobActions();
+  const { actionsFor, dialog, close } = useJobActions();
+  const hired = useStore((s) => s.applications.filter((a) => a.jobId === id && a.stage === 'hired').length);
 
   if (!job) {
     // A job that exists but is outside the user's scope is "no access", not "not found".
@@ -71,9 +73,9 @@ export function JobDetailPage() {
   return (
     <AppLayout title={t('nav.jobs')} subtitle={t('jobs.subtitle')}>
       <div className="min-h-full bg-gray-50 dark:bg-dark-canvas">
-        <div className="p-8 max-w-[1400px] mx-auto space-y-8">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+        <div className="p-4 sm:p-8 max-w-[1400px] mx-auto space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               <BackButton label={t('jobs.detail.back')} onClick={() => navigate('/jobs')} />
               <div>
                 <h1 className="ty-title text-[22px] font-bold tracking-tight text-ink dark:text-white mb-1">{job.title}</h1>
@@ -83,7 +85,7 @@ export function JobDetailPage() {
                 </p>
               </div>
             </div>
-            {(canEdit || actions.length > 0) && <div className="flex items-center gap-2 shrink-0">
+            {(canEdit || actions.length > 0) && <div className="flex flex-wrap items-center gap-2">
               {canEdit && (
                 <button onClick={() => navigate(editorPath('edit', job.id), { state: { from: `/jobs/${job.id}` } })} className={SECONDARY}>
                   <span className="material-symbols-outlined text-[18px]">edit</span>{t('jobs.menu.edit')}
@@ -101,6 +103,14 @@ export function JobDetailPage() {
             <div role="status" className="flex items-center gap-2 p-3 rounded-xl bg-violet-50 text-violet-700 text-sm">
               <span className="material-symbols-outlined text-[18px]">hourglass_top</span>
               {t('jobs.approval.pending', { name: userName(users, approval.requestedBy), when: t(`jobs.ago.${asked.unit}`, { n: asked.n }) })}
+            </div>
+          )}
+          {!fixture && canEdit && showFilledBanner(job, hired) && (
+            <div role="status" data-testid="filled-banner" className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200 text-sm">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">task_alt</span>
+              <span className="flex-1">{t('jobs.filled.banner', { n: hired, total: job.headcount ?? 0 })}</span>
+              <button type="button" onClick={() => close(job)} className={PRIMARY}>{t('jobs.filled.close')}</button>
+              <button type="button" onClick={() => useStore.getState().dismissFilledBanner(job.id, hired)} className={SECONDARY}>{t('jobs.filled.later')}</button>
             </div>
           )}
           {job.status === 'draft' && approval?.rejectedReason && approval.decidedBy && (

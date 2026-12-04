@@ -159,6 +159,10 @@ describe('offer and hand-off', () => {
     expect(s().respondOffer(id, true, 'u-admin')).toBe(false); // already accepted
     expect(s().respondOffer(id, false, 'u-admin', 'Backed out')).toBe(true);
     expect(find().offer).toMatchObject({ status: 'declined', declineReason: 'Backed out' });
+    // Declining ends the process; HR re-opens the candidate (with a reason) to negotiate again.
+    expect(find()).toMatchObject({ stage: 'rejected', rejectedCode: 'offer_declined' });
+    expect(s().saveOffer(id, { ...OFFER, salary: 50_000_000 }, 'u-admin')).toBe(false);
+    expect(s().moveStage(id, 'offer', 'u-admin', undefined, 'Negotiating a higher salary')).toBe(true);
     expect(s().saveOffer(id, { ...OFFER, salary: 50_000_000 }, 'u-admin')).toBe(true);
   });
   it('needs a reason to decline, and editing a declined offer makes it a draft again', () => {
@@ -168,7 +172,10 @@ describe('offer and hand-off', () => {
     expect(s().respondOffer(id, false, 'u-admin', '  ')).toBe(false);
     expect(s().respondOffer(id, false, 'u-admin', 'Took another offer')).toBe(true);
     expect(find().offer).toMatchObject({ status: 'declined', declineReason: 'Took another offer' });
-    expect(find().stage).toBe('offer');
+    // Rejected with "Candidate declined the offer", and no email goes out for it.
+    expect(find()).toMatchObject({ stage: 'rejected', rejectedCode: 'offer_declined', rejectedReason: 'Took another offer' });
+    expect(s().emails).toHaveLength(0);
+    s().moveStage(id, 'offer', 'u-admin', undefined, 'Counter-offer');
     s().saveOffer(id, { ...OFFER, salary: 50_000_000 }, 'u-admin');
     expect(find().offer).toMatchObject({ status: 'draft', salary: 50_000_000 });
     expect(find().offer!.declineReason).toBeUndefined();

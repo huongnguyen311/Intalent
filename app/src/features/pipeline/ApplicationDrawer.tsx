@@ -18,6 +18,8 @@ import { AnswersSection, EmailsSection, HandoffBanner, HandoffSection, Interview
 import { AiEvaluationSection } from './AiEvaluationSection';
 import { RoundTrail } from '../hiring/RoundResult';
 import { MoveToMenu } from './CandidateCard';
+import { RejectFollowUps } from './RejectFollowUps';
+import { useShowNew } from '../../hooks';
 
 type Props = {
   appId: string | null; job: Job; onClose: () => void; onMove: (appId: string, to: Stage) => void;
@@ -115,6 +117,7 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
   // Interviewers judge through their scorecard only, and see the team's ratings and comments after sending it.
   const interviewer = normalizeRole(user.role) === 'Interviewer';
   const blind = interviewer && awaitsScorecardFrom(app, user.id);
+  const showNew = useShowNew();
   useEffect(() => setComment(''), [app.id]);
   const who = (id: string) => actorLabel(userName(users, id), lang);
   const ratings = app.ratings ?? [];
@@ -180,6 +183,7 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
             {[app.rejectedCode && t(`reject.${app.rejectedCode}`), app.rejectedReason].filter(Boolean).join(' · ')}
           </p>
         )}
+        {showNew && <RejectFollowUps app={app} candidate={candidate} />}
         {/* Where the candidate has been: one chip per round with its result and panel. */}
         {!focus && <RoundTrail app={app} job={job} />}
         <HandoffBanner app={app} />

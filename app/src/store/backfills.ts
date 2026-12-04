@@ -22,8 +22,8 @@ function untouchedJob(j: Job): boolean {
   return names.length === 0 && (j.pipeline === undefined || sameList(j.pipeline, DEFAULT_PIPELINE));
 }
 
-/** Today's seed moves the old AI-screening card to CV screening; a save may still have it in AI screening. */
-const seedStageOk = (stage: Stage, seedStage: Stage | undefined) => stage === seedStage || (stage === 'ai_screening' && seedStage === 'screening');
+/** A save's old AI-screening card is already in Screening here (removeAiScreening runs on load before the backfills). */
+const seedStageOk = (stage: Stage, seedStage: Stage | undefined) => stage === seedStage;
 const esc = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -104,20 +104,21 @@ function inappsRoundsFix(s: DemoState, now: number, seed: DemoState): DemoState 
 }
 
 /**
- * The earlier backfills' "HR round done, waiting for the result" card: still in Phỏng vấn HR, exactly as they made it
- * (see firstBackfillOutput), holding just its generated HR round (done, scored, no result) and a booked test round.
+ * The earlier backfills' "first round done, waiting for the result" card: still in the first round's column
+ * (Assessment), exactly as they made it (see firstBackfillOutput), holding just its generated round (done, scored, no
+ * result) and the next round (Technical Interview) already booked.
  */
 function staleHrCard(a: Application, s: DemoState): boolean {
-  if (a.stage !== 'interview' || !firstBackfillOutput(a, 'interview', s)) return false;
-  const [hr, test, ...more] = a.interviews ?? [];
-  return !more.length && hr?.stage === 'interview' && hr.status === 'done' && !hr.result
-    && test?.stage === 'assessment' && test.status === 'scheduled' && !test.rescheduledFrom;
+  if (a.stage !== 'assessment' || !firstBackfillOutput(a, 'assessment', s)) return false;
+  const [first, next, ...more] = a.interviews ?? [];
+  return !more.length && first?.stage === 'assessment' && first.status === 'done' && !first.result
+    && next?.stage === 'interview' && next.status === 'scheduled' && !next.rescheduledFrom;
 }
 
 /**
- * Third pass (demo-data fix): a card never sits in Phỏng vấn HR with no HR result while its test round is already
- * booked. Such cards, when still exactly as the earlier backfills left them, get today's demo: HR passed (Đạt) and the
- * card in the test column with the test round booked, or (one card) a fresh HR round waiting for the result with
+ * Third pass (demo-data fix): a card never sits in a round's column with no result while the next round is already
+ * booked. Such cards, when still exactly as the earlier backfills left them, get today's demo: the test passed (Đạt)
+ * and the card in Technical Interview with that round booked, or (one card) a fresh test waiting for the result with
  * nothing later booked. Cards the user touched, and jobs whose columns were changed, are left alone.
  */
 function inappsRoundsHr(s: DemoState, now: number): DemoState {

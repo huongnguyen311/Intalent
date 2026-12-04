@@ -28,6 +28,8 @@ export interface QueueRow {
   duplicateName?: string;
   /** `review` rows: what matched the existing profile (email or phone). */
   duplicateBy?: DuplicateBasis;
+  /** The upload run (UploadBatch id) the file came in with. */
+  batchId?: string;
 }
 
 /**
@@ -74,7 +76,7 @@ interface Options {
 }
 
 /** Row metadata kept across page visits: no File objects and no parsed CV data (it is re-derived on Merge). */
-type StoredRow = Pick<QueueRow, 'id' | 'name' | 'size' | 'status' | 'outcome' | 'candidateId' | 'reason' | 'duplicateId' | 'duplicateName' | 'duplicateBy'>;
+type StoredRow = Pick<QueueRow, 'id' | 'name' | 'size' | 'status' | 'outcome' | 'candidateId' | 'reason' | 'duplicateId' | 'duplicateName' | 'duplicateBy' | 'batchId'>;
 interface StoredQueue {
   v: 1;
   rows: StoredRow[];
@@ -106,7 +108,7 @@ function writeStored(key: string, data: StoredQueue | null) {
 
 const toStored = (r: QueueRow): StoredRow => ({
   id: r.id, name: r.name, size: r.size, status: r.status, outcome: r.outcome, candidateId: r.candidateId,
-  reason: r.reason, duplicateId: r.duplicateId, duplicateName: r.duplicateName, duplicateBy: r.duplicateBy,
+  reason: r.reason, duplicateId: r.duplicateId, duplicateName: r.duplicateName, duplicateBy: r.duplicateBy, batchId: r.batchId,
 });
 
 /**
@@ -152,6 +154,8 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
   /** Ids of the rows in the current batch; a new batch starts with the first add after a run finished. */
   const batchRef = useRef<Set<number>>(restored?.batch ?? new Set());
   const batchClosed = useRef(restored?.batchClosed ?? true);
+  /** UploadBatch id of the current run. */
+  const batchIdRef = useRef<string>(restored?.rows.find((r) => restored.batch.has(r.id))?.batchId ?? '');
   /** Content sanity check per row id (see `checkCvReadable`): pending until the file's first bytes are read. */
   const checksRef = useRef<Map<number, boolean | 'pending'>>(new Map());
   const nextId = useRef(initial.reduce((m, r) => Math.max(m, r.id), 0) + 1);
@@ -179,6 +183,11 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
   const commit = (r: QueueRow, input: CandidateInput) => {
     const st = useStore.getState();
     const { candidate, created } = st.upsertCandidate(input, { source, by: me() });
+    // New and merged profiles both belong to the run, so "add this run to a job" and the Upload-run filter find them.
+    if (r.batchId) {
+      const files = rowsRef.current.filter((x) => x.batchId === r.batchId).length;
+      st.tagUploadBatch({ id: r.batchId, by: me(), at: new Date().toISOString(), files }, candidate.id);
+    }
     r.status = 'done';
     r.outcome = created ? 'created' : 'merged';
     r.candidateId = candidate.id;
@@ -272,10 +281,14 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
     // The first files after a finished run open a new batch; files added before the run starts join the current one.
     if (batchClosed.current) {
       batchRef.current = new Set();
+      batchIdRef.current = `ub-${Date.now().toString(36)}-${nextId.current}`;
       batchClosed.current = false;
       setFinished(false);
     }
-    fresh.forEach((r) => batchRef.current.add(r.id));
+    fresh.forEach((r) => {
+      batchRef.current.add(r.id);
+      r.batchId = batchIdRef.current;
+    });
     // Newest batch on top, where the user is looking right after the drop.
     rowsRef.current = [...fresh, ...rowsRef.current];
     publish();
@@ -317,10 +330,12 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
     r.progress = 0;
     if (batchClosed.current) {
       batchRef.current = new Set();
+      batchIdRef.current = `ub-${Date.now().toString(36)}-${r.id}`;
       batchClosed.current = false;
       setFinished(false);
     }
     batchRef.current.add(r.id);
+    r.batchId = batchIdRef.current;
     publish();
     if (autoStart) ensureTimer();
   };
@@ -379,5 +394,15 @@ export function useUploadQueue({ limits, source, concurrency, autoStart, initial
     setRows([...rowsRef.current]);
   }, []);
 
-  return { rows, running, lastRun, dismissResult, add, start, clear, resolve, retry, showExample };
+  /** Profiles the last finished run created or merged (what "Add this run to a job" adds). */
+  const lastRunCandidates = useMemo(
+    () => (finished ? [...new Set(rows.filter((r) => batchRef.current.has(r.id) && r.status === 'done' && r.candidateId).map((r) => r.candidateId!))] : []),
+    [finished, rows],
+  );
+  /** Files of the last run held back from that: duplicates HR has not settled yet. */
+  const lastRunPending = useMemo(() => (finished ? rows.filter((r) => batchRef.current.has(r.id) && r.status === 'review').length : 0), [finished, rows]);
+
+  const lastRunBatch = finished ? batchIdRef.current || undefined : undefined;
+
+  return { rows, running, lastRun, lastRunCandidates, lastRunPending, lastRunBatch, dismissResult, add, start, clear, resolve, retry, showExample };
 }

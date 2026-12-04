@@ -1,3 +1,4 @@
+import { STANDARD_SLA } from '../domain/defaultPipeline';
 import type { Jd, Job } from '../domain/types';
 import { jobPostFromJd } from '../domain/jobPost';
 import { skillsExperienceOf, structuredBody } from './jobPosts';
@@ -100,7 +101,8 @@ export function buildShowcaseJob(daysAgo: (d: number) => string): Job {
     urgencyReason: 'Client is launching a new payments region in Q1 and needs two more backend engineers. Budget approved by the Engineering Director.',
     minYears: 4,
     education: 'bachelor',
-    stageSla: { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 3 },
+    // The workspace default's SLAs (the job runs the default InApps process).
+    stageSla: { ...STANDARD_SLA },
     openedAt: daysAgo(5),
     updatedAt: daysAgo(2),
     hiringManager: 'u-nam',

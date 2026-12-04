@@ -13,7 +13,7 @@ import { withFlowDetail, withProfiles, withSeedInvites } from './seedDetail';
 import { buildShowcaseJd, buildShowcaseJob } from './showcaseJob';
 import { withDemoJobs } from './demoJobs';
 import { INAPPS_DEMO_JOBS, withInappsRounds } from './seedRounds';
-import { initialDefaultPipeline } from '../domain/defaultPipeline';
+import { initialDefaultPipeline, STANDARD_SLA } from '../domain/defaultPipeline';
 import { withoutClashes } from './seedSchedule';
 import { withMatchShowcase } from './matchShowcase';
 import { withJdDetails, withJobPosts } from './jobPosts';
@@ -140,6 +140,9 @@ export function buildEmailTemplates(): Prompt[] {
     row('interview-reschedule',
       { subject: 'Interview rescheduled – {{job}}', text: `Hi {{name}},\n\nYour interview for {{job}} has been moved.\n\nPrevious time: {{oldTime}}\nNew time: {{time}}\nWhere: {{place}}\n\nSorry for the change. Please reply to confirm the new time.${sign}` },
       { subject: 'Thay đổi lịch phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nBuổi phỏng vấn vị trí {{job}} của anh/chị đã được dời sang thời gian mới:\n\nThời gian cũ: {{oldTime}}\nThời gian mới: {{time}}\nĐịa điểm / link họp: {{place}}\n\nMong anh/chị thông cảm cho sự thay đổi này và phản hồi email để xác nhận lịch mới giúp chúng tôi.${ky}` }),
+    row('interview-cancelled',
+      { subject: 'Interview cancelled – {{job}}', text: `Hi {{name}},\n\nWe are sorry to let you know that your interview ({{round}}) for {{job}} on {{time}} has been cancelled because the position is no longer open.\n\nThank you for your time and interest. We will keep your profile on file and contact you when a suitable opportunity comes up.${sign}` },
+      { subject: 'Huỷ lịch phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nChúng tôi rất tiếc phải thông báo buổi {{round}} cho vị trí {{job}} vào lúc {{time}} đã được huỷ do vị trí này đã đóng tuyển.\n\nCảm ơn anh/chị đã dành thời gian và quan tâm đến InApps. Chúng tôi sẽ lưu hồ sơ và liên hệ khi có cơ hội phù hợp.${ky}` }),
     row('interview-thanks',
       { subject: 'Thank you for interviewing – {{job}}', text: `Hi {{name}},\n\nThank you for taking the time to meet us for your interview ({{round}}) for {{job}}. We are reviewing the feedback and will let you know the outcome soon.${sign}` },
       { subject: 'Cảm ơn anh/chị đã tham gia phỏng vấn – {{job}}', text: `Chào anh/chị {{name}},\n\nCảm ơn anh/chị đã dành thời gian tham gia buổi {{round}} cho vị trí {{job}}. Hội đồng phỏng vấn đang tổng hợp đánh giá và chúng tôi sẽ thông báo kết quả đến anh/chị trong thời gian sớm nhất.${ky}` }),
@@ -259,7 +262,8 @@ function buildJobs(clock: Clock): Job[] {
   return JOB_ROWS.map(([id, jdId, title, status, department, level, location, hiringManager], i) => ({
     id, jdId, title, department, level, status, location,
     employment: 'Full-time',
-    stageSla: { new: 2, ai_screening: 1, screening: 5, interview: 7, assessment: 5, final_interview: 5, offer: 3 },
+    // Every seeded job runs the workspace default as is: the InApps process (no pipeline stored) with standard SLAs.
+    stageSla: { ...STANDARD_SLA },
     // Only published jobs carry an open date; job-5 still waits for approval.
     ...(isPublished(status) ? { openedAt: clock.daysAgo(90 - i * 10) } : {}),
     hiringManager,
@@ -313,12 +317,13 @@ function withCandidateAccounts(candidates: Candidate[], apps: Application[], clo
   const withEmail = (a: Application) => !!candidates.find((c) => c.id === a.candidateId)?.email;
   // Prefer someone the portal's "Jobs for you" has an open job to suggest to, so that block has something to show.
   const suggested = (a: Application) => !!suggests?.(candidates.find((c) => c.id === a.candidateId)!);
-  const pickFor = (stage: Stage) => (apps.find((a) => a.stage === stage && withEmail(a) && suggested(a)) ?? apps.find((a) => a.stage === stage && withEmail(a)))?.candidateId;
+  const pickFor = (...stages: Stage[]) => (apps.find((a) => stages.includes(a.stage) && withEmail(a) && suggested(a)) ?? apps.find((a) => stages.includes(a.stage) && withEmail(a)))?.candidateId;
   // The Offer login needs a sent offer so accept / decline can be demoed (fall back to any Offer card).
   // and only one offer, so the portal shows a single Accept / Decline.
   const offersOf = (cid: string) => apps.filter((a) => a.candidateId === cid && a.offer).length;
   const sentOffer = apps.find((a) => a.stage === 'offer' && a.offer?.status === 'sent' && withEmail(a) && offersOf(a.candidateId) === 1)?.candidateId;
-  const ids = [pickFor('interview'), sentOffer ?? pickFor('offer')].filter((x, i, xs): x is string => !!x && xs.indexOf(x) === i);
+  // The in-process login sits in one of the rounds (Technical Interview, else Assessment).
+  const ids = [pickFor('interview', 'assessment'), sentOffer ?? pickFor('offer')].filter((x, i, xs): x is string => !!x && xs.indexOf(x) === i);
   const users: User[] = ids.map((cid, i) => {
     const c = candidates.find((x) => x.id === cid)!;
     return { id: `u-cand-${i + 1}`, name: c.name, email: c.email, role: 'Candidate', status: 'Active', createdAt: clock.daysAgo(30).slice(0, 10), candidateId: cid };
@@ -368,15 +373,19 @@ function withHiringRecords(apps: Application[], clock: Clock, managers: Record<s
   };
   return apps.map((a, i) => {
     const interviewer = i % 2 ? 'u-quang' : managers[a.jobId] ?? 'u-nam';
+    // Past rounds of an offer / hire: the Technical Interview, then the Manager Interview with the job's hiring manager.
+    const manager = managers[a.jobId] ?? 'u-nam';
     const past = (n: number): Interview => ({
-      id: `int-${a.id}-${n}`, round: n === 1 ? 'Technical interview' : 'Final interview', at: at(-24 * (6 - n)),
+      id: `int-${a.id}-${n}`, round: n === 1 ? 'Technical Interview' : 'Manager Interview', stage: n === 1 ? 'interview' : 'final_interview',
+      at: at(-24 * (6 - n)),
       durationMin: 60, mode: n === 1 ? 'online' : 'onsite', place: n === 1 ? 'https://meet.example.com/intalent' : 'Meeting room 3',
-      interviewers: [interviewer], status: 'done', createdBy: a.addedBy,
+      interviewers: [n === 1 ? interviewer : manager], status: 'done', createdBy: a.addedBy,
       scorecards: [{
-        by: interviewer, at: clock.iso(-24 * (6 - n) + 2),
+        by: n === 1 ? interviewer : manager, at: clock.iso(-24 * (6 - n) + 2),
         scores: { technical: 4, communication: 3 + (i % 3), problem: 4, culture: 4 }, recommendation: i % 3 ? 'yes' : 'strong_yes',
         note: 'Solid fundamentals, clear communication.',
       }],
+      result: { outcome: 'pass', by: a.addedBy, at: clock.iso(-24 * (6 - n) + 3) },
     });
     const offer = (status: Offer['status']): Offer => ({
       salary: 45 * MIL, currency: 'VND', startDate: clock.daysAgo(-21).slice(0, 10), contract: 'Full-time',
@@ -385,7 +394,7 @@ function withHiringRecords(apps: Application[], clock: Clock, managers: Record<s
     });
     if (a.stage === 'interview') {
       return { ...a, interviews: [{
-        id: `int-${a.id}-1`, round: 'Technical interview', at: at(24 * (1 + (i % 4)) + 2), durationMin: 60,
+        id: `int-${a.id}-1`, round: 'Technical Interview', stage: 'interview', at: at(24 * (1 + (i % 4)) + 2), durationMin: 60,
         mode: i % 2 ? 'online' : 'onsite', place: i % 2 ? 'https://meet.example.com/intalent' : 'Meeting room 2',
         interviewers: [interviewer], status: 'scheduled', scorecards: [], createdBy: a.addedBy,
       }] };
@@ -575,16 +584,20 @@ function withQualityVariety(candidates: Candidate[], clock: Clock): Candidate[] 
 /** The original six-stage order; seed paths keep it so the rng draws (and so the demo data) stay the same. */
 const LEGACY_PATH: Stage[] = ['new', 'screening', 'interview', 'offer', 'hired', 'rejected'];
 
-/** A few interviews move on to the 2nd interview so every default column has demo cards (optional columns start empty). */
+/**
+ * The legacy paths only reach Technical Interview ('interview'): a few of those cards move on to Manager Interview, and a
+ * few are put back in Assessment (they never got past the test), so every column of the InApps process has demo cards.
+ */
 const EXTRA_STAGES: [from: Stage, to: Stage, count: number][] = [
   ['interview', 'final_interview', 4],
+  ['interview', 'assessment', 3],
 ];
 
 /** Demo applications across the open jobs (cut 30% from 70 so the All jobs board stays readable). */
 const APP_COUNT = 49;
 
 const STAGE_COUNTS: Record<Stage, number> = {
-  new: 13, ai_screening: 0, screening: 11, interview: 10, assessment: 0, final_interview: 0, custom_1: 0, custom_2: 0, custom_3: 0, custom_4: 0, custom_5: 0, custom_6: 0, offer: 5, hired: 4, rejected: 6, withdrawn: 0,
+  new: 13, screening: 11, interview: 10, assessment: 0, final_interview: 0, custom_1: 0, custom_2: 0, custom_3: 0, custom_4: 0, custom_5: 0, custom_6: 0, offer: 5, hired: 4, rejected: 6, withdrawn: 0,
 };
 
 /**
@@ -665,7 +678,7 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
       addedBy, addedAt, stageEnteredAt: last.at, history,
       ratings,
       comments,
-      ...(stage === 'rejected' ? { rejectedReason: pick(rng, REJECT_REASONS) } : {}),
+      ...(stage === 'rejected' ? (({ code, note }) => ({ rejectedReason: note, rejectedCode: code }))(pick(rng, REJECT_REASONS)) : {}),
     });
     activities.push({
       type: 'added_to_pipeline', candidateId: cand.id, applicationId: id, jobId: job.id,
@@ -681,6 +694,15 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
 
   for (const [from, to, count] of EXTRA_STAGES) {
     for (const app of apps.filter((a) => a.stage === from).slice(-count)) {
+      if (to === 'assessment') {
+        // Assessment comes before Technical Interview: the card entered Assessment instead (same time, same mover).
+        const last = app.history[app.history.length - 1];
+        const moved = activities.find((x) => x.applicationId === app.id && x.type === 'stage_changed' && x.at === last.at && x.detail === `Moved to ${from}`);
+        if (moved) moved.detail = `Moved to ${to}`;
+        last.stage = to;
+        app.stage = to;
+        continue;
+      }
       // A withdrawal replaces the rejection rather than following it.
       if (from === 'rejected') app.history.pop();
       const last = app.history[app.history.length - 1];
@@ -694,6 +716,25 @@ function buildApplications(rng: Rng, candidates: Candidate[], jobs: Job[], campa
         by: last.by, at, detail: `Moved to ${to}`,
       });
     }
+  }
+
+  // The legacy paths skip rounds the InApps process runs: a card that reached Technical Interview passed Assessment
+  // first, and one that reached Offer passed the Manager Interview. Those steps go into its history halfway between
+  // the moves around them (no rng), so the funnel and the pass rates count them.
+  const STEP_BEFORE: Partial<Record<Stage, Stage>> = { interview: 'assessment', offer: 'final_interview' };
+  for (const app of apps) {
+    const history: StageHistoryEntry[] = [];
+    app.history.forEach((h, idx) => {
+      const missing = STEP_BEFORE[h.stage];
+      if (idx > 0 && missing && !app.history.some((x) => x.stage === missing)) {
+        const prev = app.history[idx - 1];
+        const at = new Date(Math.round((Date.parse(prev.at) + Date.parse(h.at)) / 2)).toISOString();
+        history.push({ stage: missing, at, by: h.by });
+        activities.push({ type: 'stage_changed', candidateId: app.candidateId, applicationId: app.id, jobId: app.jobId, by: h.by, at, detail: `Moved to ${missing}` });
+      }
+      history.push(h);
+    });
+    app.history = history;
   }
   return { apps, activities };
 }
@@ -763,7 +804,7 @@ export function buildSeed(rng: Rng = mulberry32(20261116), base: number = SEED_B
     ui: { lang: 'en', careersLang: 'vi', piiUnlocked: false },
   }, base, (a, js) => withHiringRecords(a, clock, Object.fromEntries(js.map((j) => [j.id, j.hiringManager])))), base), base), base, (a) => INAPPS_DEMO_JOBS.includes(a.jobId)), base), base);
   // The workspace default pipeline starts as the InApps process (see domain/defaultPipeline).
-  // job-8 / job-9 run their own InApps rounds and SLAs: the demo's examples of jobs HR customized on purpose.
-  const marked = state.jobs.map((j) => (INAPPS_DEMO_JOBS.includes(j.id) ? { ...j, pipelineCustomized: true } : j));
+  // Every job runs it; job-9 alone shortened its offer SLA (a critical hire): the demo's example of a job HR customized on purpose.
+  const marked = state.jobs.map((j) => (j.id === 'job-9' ? { ...j, pipelineCustomized: true } : j));
   return { ...state, jobs: marked, defaultPipeline: initialDefaultPipeline() };
 }

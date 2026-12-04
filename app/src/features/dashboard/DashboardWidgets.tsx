@@ -111,7 +111,7 @@ export function PeriodControl({ value, onChange, testId }: { value: Period; onCh
 /** Soft status pill: green for hired, red for rejected/withdrawn, amber for offer, neutral otherwise. Always a text label. */
 export function StagePill({ stage, jobId }: { stage: Stage; jobId?: string }) {
   const [lang] = useLang();
-  // The job's own column name ("Phỏng vấn HR") when the row belongs to a job.
+  // The job's own column name ("Phỏng vấn chuyên môn") when the row belongs to a job.
   const job = useStore((s) => (jobId ? s.jobs.find((j) => j.id === jobId) : undefined));
   const tone =
     stage === 'hired' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'

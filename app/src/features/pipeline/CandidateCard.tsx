@@ -2,7 +2,10 @@ import { useJobStages, useStageName } from './jobStageContext';
 import { useDraggable } from '@dnd-kit/core';
 import type { ReactNode } from 'react';
 import { MenuItem, Popover } from '../../components/Popover';
-import { latestEvaluation } from '../../domain/aiEvaluation';
+import { latestEvaluation, scoredOnOldJd } from '../../domain/aiEvaluation';
+import { offerExpired } from '../../domain/offerExpiry';
+import { useStore } from '../../store/store';
+import type { TKey } from '../../i18n/en';
 import { awaitsScorecardFrom } from '../../domain/hiring';
 import { daysInStage, isOverSla } from '../../domain/pipeline';
 import type { Application, Candidate, Job, Stage } from '../../domain/types';
@@ -71,7 +74,42 @@ export function CardBody({ app, candidate, job, menu, showJob }: BodyProps) {
         {menu && <span className="ml-auto -mr-1.5">{menu}</span>}
       </div>
       <HiringLine app={app} />
+      <FlagLine app={app} candidate={candidate} job={job} />
     </>
+  );
+}
+
+/**
+ * Warnings HR must see before acting: "do not hire" candidate, a rule's rejection waiting for HR, a score made on
+ * an older version of the JD. App-only (the mockup fixture keeps its card).
+ */
+export function cardFlags(app: Application, candidate: Candidate | undefined, staleScore: boolean): { key: TKey; icon: string; cls: string }[] {
+  const RED = 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300';
+  const AMBER = 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300';
+  return [
+    ...(candidate?.doNotHire ? [{ key: 'card.flag.dnh' as TKey, icon: 'block', cls: RED }] : []),
+    ...(app.autoRejected && app.stage === 'rejected' ? [{ key: 'card.flag.autoReject' as TKey, icon: 'smart_toy', cls: AMBER }] : []),
+    ...(app.rejectEmailDue && app.stage === 'rejected' ? [{ key: 'card.flag.rejectEmail' as TKey, icon: 'forward_to_inbox', cls: AMBER }] : []),
+    ...(staleScore ? [{ key: 'card.flag.oldJd' as TKey, icon: 'history', cls: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-gray-300' }] : []),
+  ];
+}
+
+function FlagLine({ app, candidate, job }: { app: Application; candidate?: Candidate; job: Job }) {
+  const t = useT();
+  const showNew = useShowNew();
+  const jd = useStore((s) => s.jds.find((j) => j.id === job.jdId));
+  if (!showNew) return null;
+  const flags = cardFlags(app, candidate, scoredOnOldJd(app, jd));
+  if (!flags.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1 pb-0.5">
+      {flags.map((f) => (
+        <span key={f.key} data-testid={f.key} className={`h-5 px-1.5 rounded-md flex items-center gap-0.5 text-2xs font-semibold ${f.cls}`}>
+          <span aria-hidden="true" className="material-symbols-outlined text-[13px]">{f.icon}</span>
+          {t(f.key)}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -166,6 +204,8 @@ function HiringLine({ app }: { app: Application }) {
   const t = useT();
   const [icon, text, cls] = app.handoff
     ? ['verified', t('card.handedOff'), 'text-emerald-600 dark:text-emerald-400']
+    : app.offer && app.stage === 'offer' && offerExpired(app.offer)
+      ? ['timer_off', t('offer.expiredShort'), 'text-amber-700 dark:text-amber-400']
     : app.offer && app.stage === 'offer'
       ? ['request_quote', t(`offer.status.${app.offer.status}`), app.offer.status === 'declined' ? 'text-red-500' : 'text-blue-600 dark:text-blue-400']
       : [null, '', ''];

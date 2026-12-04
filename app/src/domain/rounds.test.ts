@@ -11,22 +11,26 @@ const plain = { id: 'j-plain', pipeline: undefined };
 
 describe('InApps process template', () => {
   it('maps the rounds onto standard stage keys with per-job names', () => {
-    expect(inapps.pipeline).toEqual(['screening', 'interview', 'assessment', 'final_interview', 'offer']);
+    expect(inapps.pipeline).toEqual(['screening', 'assessment', 'interview', 'final_interview', 'offer']);
     expect(usesInappsProcess(inapps)).toBe(true);
     expect(usesInappsProcess(plain)).toBe(false);
-    expect(jobStageLabel(inapps, 'screening', 'vi')).toBe('Sàng lọc CV');
+    expect(jobStageLabel(inapps, 'screening', 'vi')).toBe('Sàng lọc hồ sơ');
     // The template's own names follow the UI language (applied in Vietnamese, read in English).
-    expect(jobStageLabel(inapps, 'interview', 'en')).toBe('HR interview');
+    expect(jobStageLabel(inapps, 'interview', 'en')).toBe('Technical Interview');
     expect(jobStageLabel(inapps, 'final_interview', 'vi')).toBe('Phỏng vấn quản lý');
     // The English template names, and a job keeps Withdrawn when it had it.
-    expect(inappsProcess('en').stageNames.assessment).toBe('Test / technical interview');
+    expect(inappsProcess('en').stageNames.assessment).toBe('Assessment');
+    // The template names are the standard labels word for word, in both languages.
+    for (const lang of ['en', 'vi'] as const) {
+      for (const st of INAPPS_PIPELINE) expect(jobStageLabel(inappsProcess(lang), st, lang)).toBe(jobStageLabel(plain as never, st, lang));
+    }
     expect(inappsProcess('vi', { pipeline: ['screening', 'withdrawn'] }).pipeline).toEqual([...INAPPS_PIPELINE, 'withdrawn']);
   });
 
   it('label override: a standard stage takes the job name, other jobs keep the standard label', () => {
     expect(jobStageLabel({ stageNames: { interview: 'HR call' } }, 'interview', 'en')).toBe('HR call');
-    expect(jobStageLabel(plain as never, 'interview', 'en')).toBe('1st Interview');
-    expect(roundLabel({ round: 'Vòng 1', stage: 'interview' }, inapps, 'vi')).toBe('Phỏng vấn HR');
+    expect(jobStageLabel(plain as never, 'interview', 'en')).toBe('Technical Interview');
+    expect(roundLabel({ round: 'Vòng 1', stage: 'interview' }, inapps, 'vi')).toBe('Phỏng vấn chuyên môn');
     // Older rounds without a stage keep their free text; the seed's legacy English names show in the UI language.
     expect(roundLabel({ round: 'Culture fit' }, inapps, 'vi')).toBe('Culture fit');
     expect(roundLabel({ round: 'Technical interview' }, inapps, 'vi')).toBe('Phỏng vấn kỹ thuật');
@@ -37,14 +41,17 @@ describe('InApps process template', () => {
 
 describe('round picked from the pipeline', () => {
   it('lists the interview columns in the job order', () => {
-    expect(interviewStagesOf(inapps)).toEqual(['interview', 'assessment', 'final_interview']);
-    expect(interviewStagesOf(plain)).toEqual(['interview', 'final_interview']);
+    expect(interviewStagesOf(inapps)).toEqual(['assessment', 'interview', 'final_interview']);
+    // A job that never configured its columns runs the same (default) process.
+    expect(interviewStagesOf(plain)).toEqual(['assessment', 'interview', 'final_interview']);
+    expect(interviewStagesOf({ pipeline: ['screening', 'interview', 'final_interview', 'offer'] })).toEqual(['interview', 'final_interview']);
   });
 
   it('defaults to the card stage when it is a round, else the next round after it', () => {
     expect(defaultRoundStage(inapps, 'assessment')).toBe('assessment');
-    expect(defaultRoundStage(inapps, 'screening')).toBe('interview');
-    expect(defaultRoundStage(inapps, 'new')).toBe('interview');
+    expect(defaultRoundStage(inapps, 'screening')).toBe('assessment');
+    expect(defaultRoundStage(inapps, 'new')).toBe('assessment');
+    expect(defaultRoundStage(inapps, 'interview')).toBe('interview');
     expect(defaultRoundStage(inapps, 'offer')).toBeUndefined();
     expect(defaultRoundStage(inapps, 'rejected')).toBeUndefined();
     // A job that runs its rounds in another order follows that order.
@@ -53,11 +60,15 @@ describe('round picked from the pipeline', () => {
   });
 
   it('finds the next column and compares positions in the job order', () => {
-    expect(nextStageOf(inapps, 'interview')).toBe('assessment');
+    expect(nextStageOf(inapps, 'screening')).toBe('assessment');
+    expect(nextStageOf(inapps, 'assessment')).toBe('interview');
+    expect(nextStageOf(inapps, 'interview')).toBe('final_interview');
     expect(nextStageOf(inapps, 'final_interview')).toBe('offer');
     expect(nextStageOf(inapps, 'hired')).toBeUndefined();
     expect(isBefore(inapps, 'screening', 'final_interview')).toBe(true);
     expect(isBefore(inapps, 'offer', 'interview')).toBe(false);
+    expect(isBefore(inapps, 'assessment', 'interview')).toBe(true);
+    expect(isBefore(inapps, 'interview', 'assessment')).toBe(false);
   });
 });
 
@@ -125,15 +136,15 @@ describe('pass rate per round', () => {
   it('uses the job columns for one job and the standard stages across jobs, within the period', () => {
     const jobs = [{ id: 'j-in', pipeline: inapps.pipeline }, { id: 'j-plain', pipeline: undefined }];
     const apps = [
-      app('j-in', ['new', 'screening', 'interview', 'assessment']),
+      app('j-in', ['new', 'screening', 'assessment', 'interview']),
       app('j-plain', ['new', 'screening']),
       app('j-in', ['new'], '2025-01-01T00:00:00Z'),
     ];
     const one = passRateReport(apps, jobs, 'j-in', Date.parse('2026-11-01'), Infinity);
-    expect(one.map((r) => r.stage)).toEqual(['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired']);
+    expect(one.map((r) => r.stage)).toEqual(['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer', 'hired']);
     expect(one[0].reached).toBe(1);
     const all = passRateReport(apps, jobs, undefined);
-    expect(all.map((r) => r.stage)).toEqual(['new', 'screening', 'interview', 'assessment', 'final_interview', 'offer', 'hired']);
+    expect(all.map((r) => r.stage)).toEqual(['new', 'screening', 'assessment', 'interview', 'final_interview', 'offer', 'hired']);
     expect(all[0]).toMatchObject({ reached: 3, next: 2, rate: 67 });
   });
 });

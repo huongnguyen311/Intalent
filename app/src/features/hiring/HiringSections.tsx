@@ -24,6 +24,8 @@ import { DeclineOfferDialog, OfferDialog } from './OfferDialog';
 import { ScorecardDialog } from './ScorecardDialog';
 import { BTN_GHOST, BTN_SMALL, FIELD, Pill } from './ui';
 import { Modal } from '../../components/Modal';
+import { PanelMailNote } from './PanelMail';
+import { offerExpired } from '../../domain/offerExpiry';
 
 type Ctx = { app: Application; candidate?: Candidate; job: Job };
 
@@ -132,7 +134,7 @@ function Fact({ icon, label, children }: { icon: string; label: string; children
 }
 
 /** Round actions handled by InterviewsSection: reschedule, thank-you email, and the Đạt / Không đạt result. */
-type RoundAction = 'reschedule' | 'thanks' | 'pass' | 'fail';
+type RoundAction = 'reschedule' | 'thanks' | 'pass' | 'fail' | 'reject';
 
 function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = false, quiet = false }: {
   app: Application; iv: Interview; locked: boolean; onScore: () => void; onEmail: () => void; onAction: (a: RoundAction) => void;
@@ -145,7 +147,7 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = fa
   const user = useMe();
   const job = useStore((s) => s.jobs.find((j) => j.id === app.jobId));
   const candidate = useStore((s) => s.candidates.find((c) => c.id === app.candidateId));
-  // The job's name for the round's stage ("Phỏng vấn HR"); older rounds keep their typed name.
+  // The job's name for the round's stage ("Phỏng vấn chuyên môn"); older rounds keep their typed name.
   const roundName = roundLabel(iv, job, lang);
   const resultBadge = iv.result && <RoundResultBadge result={iv.result} />;
   // Đạt / Không đạt once the round has run or a scorecard is in; not on a closed-out card (nothing left to decide).
@@ -173,7 +175,7 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = fa
           </button>
         </p>
       )}
-      {changing && <RoundChangeDialog open app={app} iv={iv} onClose={() => setChanging(false)} onSaved={setChangeHint} />}
+      {changing && <RoundChangeDialog open app={app} iv={iv} onClose={() => setChanging(false)} onSaved={setChangeHint} onReject={() => onAction('reject')} />}
     </>
   );
   // Interviewers score only the rounds they sit on; other reviewers may score any round.
@@ -270,6 +272,7 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = fa
               <span className="block text-sm font-normal text-ink-muted">{placeText}</span>
             ) : null}
           </Fact>
+          {showNew && <PanelMailNote app={app} iv={iv} roundName={roundName} />}
         </dl>
         {/* The panel and its scorecards as one list: who sits on it, who has sent theirs, and (once visible) what they said. */}
         <div className="px-4 pt-3.5 pb-4 border-t border-hairline dark:border-dark-raised">
@@ -394,6 +397,7 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = fa
         <span aria-hidden="true" className="material-symbols-outlined text-[14px]">group</span>
         {iv.interviewers.map(nameOf).join(', ')}
       </div>
+      {showNew && <PanelMailNote app={app} iv={iv} roundName={roundName} />}
       {scores && <div className="mt-2.5">{scores}</div>}
       {actions && (
         <div className="flex gap-2 mt-3 flex-wrap">
@@ -447,6 +451,8 @@ export function InterviewsSection({ app, candidate, focusId }: Ctx & { focusId?:
     if (a === 'reschedule') setRescheduling(iv);
     else if (a === 'thanks') setThanking(iv);
     else if (a === 'pass') setPassing(iv);
+    // A result changed to Không đạt after the candidate moved on, and HR chose to reject: the usual reject flow.
+    else if (a === 'reject') stageMove.moveMany([app.id], 'rejected');
     // Không đạt goes through the usual reject flow (category required, rejection email offered); the result is
     // recorded only once the rejection is confirmed. An already rejected card just gets the result.
     else if (isClosedOut(app.stage)) useStore.getState().setRoundResult(app.id, iv.id, 'fail', me());
@@ -531,7 +537,7 @@ export function InterviewsSection({ app, candidate, focusId }: Ctx & { focusId?:
 }
 
 /** Stages before any interview: too early for an offer. */
-const PRE_INTERVIEW: Application['stage'][] = ['new', 'ai_screening', 'screening'];
+const PRE_INTERVIEW: Application['stage'][] = ['new', 'screening'];
 
 export function OfferSection({ app, candidate }: Ctx) {
   const t = useT();
@@ -598,8 +604,12 @@ export function OfferSection({ app, candidate }: Ctx) {
           {!locked && !final && offer.status === 'declined' && !isClosedOut(app.stage) && (
             <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.declinedNext')}</p>
           )}
-          {!locked && !final && offer.status === 'sent' && offer.validUntil < new Date().toISOString().slice(0, 10) && (
-            <p role="alert" className="mt-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 px-3 py-2 text-xs">{t('offer.expired', { date: shortDate(offer.validUntil) })}</p>
+          {!locked && !final && offerExpired(offer) && (
+            <div role="alert" data-testid="offer-expired" className="mt-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 px-3 py-2 text-xs flex flex-wrap items-center gap-2">
+              <span className="font-bold">{t('offer.expiredShort')}</span>
+              <span className="flex-1 min-w-[12rem]">{t('offer.expired', { date: shortDate(offer.validUntil) })}</span>
+              <button type="button" onClick={() => setEditing(true)} className={BTN_SMALL}>{t('offer.extend')}</button>
+            </div>
           )}
           {!locked && reopened && (
             <p className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs">{t('offer.reopened')}</p>

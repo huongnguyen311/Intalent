@@ -82,6 +82,8 @@ const BASE = 'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors';
 /** App mode: a denser row so the menu takes less room. */
 const BASE_COMPACT = 'flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors';
 const IDLE = 'text-[#e6dddb] hover:bg-white/5 hover:text-white';
+/** App menu: lighter idle items (regular weight, softer white) so the dark sidebar reads calm; the fixture keeps IDLE. */
+const IDLE_NEW = 'text-white/70 hover:bg-white/5 hover:text-white';
 const ACTIVE = 'bg-primary text-white';
 
 function matches(pathname: string, to: string): boolean {
@@ -143,10 +145,10 @@ export function Sidebar() {
         {...(it.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
         title={rail ? t(it.label) : undefined}
         aria-label={rail ? t(it.label) : undefined}
-        className={`${showNew ? BASE_COMPACT : BASE} ${active ? ACTIVE : IDLE} ${rail ? 'justify-center relative' : ''}`}
+        className={`${showNew ? BASE_COMPACT : BASE} ${active ? ACTIVE : showNew ? IDLE_NEW : IDLE} ${rail ? 'justify-center relative' : ''}`}
       >
-        <span className={`material-symbols-outlined ${showNew ? 'text-[18px]' : 'text-[20px]'} ${active ? 'icon-filled' : ''}`}>{it.icon}</span>
-        {!rail && <span className={`${showNew ? 'text-[13px] truncate' : 'text-sm'} font-medium`}>{t(it.label)}</span>}
+        <span className={`material-symbols-outlined ${showNew ? `text-[18px] ${active ? '' : 'opacity-80'}` : 'text-[20px]'} ${active ? 'icon-filled' : ''}`}>{it.icon}</span>
+        {!rail && <span className={showNew ? `text-[13px] truncate ${active ? 'font-medium' : 'font-normal'}` : 'text-sm font-medium'}>{t(it.label)}</span>}
         {!rail && it.newTab && <span aria-hidden="true" className="material-symbols-outlined text-[14px] ml-auto opacity-60">open_in_new</span>}
         {!!it.badge && (
           <span title={t('nav.pendingReview', { n: it.badge })} className={`${rail ? 'absolute translate-x-2.5 -translate-y-2.5' : 'ml-auto'} min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-2xs font-bold text-ink flex items-center justify-center`}>{it.badge}</span>

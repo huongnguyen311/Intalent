@@ -7,6 +7,7 @@ import { useT, type TKey } from '../../i18n/i18n';
 import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { BTN_GHOST, BTN_PRIMARY, FIELD } from '../../components/ui';
+import { CloseJobDialog } from './CloseJobDialog';
 
 export interface JobAction {
   id: 'publish' | 'submit' | 'approve' | 'reject' | 'withdraw' | 'hold' | 'close' | 'reopen';
@@ -22,7 +23,7 @@ export interface JobAction {
  * Status actions a user may take on a job, shared by the Jobs list and the job page.
  * Without `job.approve`, a draft goes to "Pending approval" instead of straight to the careers site.
  */
-export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog: ReactNode } {
+export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog: ReactNode; close: (job: Job) => void } {
   const t = useT();
   const user = useMe();
   const canEdit = can(user, 'job.edit');
@@ -32,6 +33,8 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
   const [error, setError] = useState('');
   /** A job about to go public (approve & publish, or publish a draft); waits for the user to confirm. */
   const [publishing, setPublishing] = useState<{ job: Job; run: () => void } | null>(null);
+  /** A job about to close: the dialog settles the candidates still in its process first. */
+  const [closing, setClosing] = useState<Job | null>(null);
 
   const act =(id: JobAction['id'], icon: string, label: TKey, run: () => void, msg: TKey, primary?: boolean): JobAction => ({
     id, icon, label: t(label), primary, run: () => { run(); if (msg) toast(t(msg)); },
@@ -59,7 +62,7 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
         : act('submit', 'send', 'jobs.menu.submit', () => s.requestJobApproval(job.id), 'jobs.toast.submitted', true));
     }
     if (job.status === 'open') out.push(act('hold', 'pause_circle', 'jobs.menu.hold', () => s.setJobStatus(job.id, 'on_hold'), 'jobs.toast.onHold'));
-    if (job.status === 'open' || job.status === 'on_hold') out.push(act('close', 'lock', 'jobs.menu.close', () => s.setJobStatus(job.id, 'closed'), 'jobs.toast.closed'));
+    if (job.status === 'open' || job.status === 'on_hold') out.push({ id: 'close', icon: 'lock', label: t('jobs.menu.close'), run: () => setClosing(job) });
     if (job.status === 'on_hold' || job.status === 'closed') out.push(act('reopen', 'publish', 'jobs.menu.reopen', () => s.setJobStatus(job.id, 'open'), 'jobs.toast.published', true));
     return out;
   };
@@ -108,8 +111,9 @@ export function useJobActions(): { actionsFor: (job: Job) => JobAction[]; dialog
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
       {rejecting && <p className="text-xs text-ink-muted mt-2">{rejecting.title}</p>}
     </Modal>
+    <CloseJobDialog job={closing} onClose={() => setClosing(null)} />
     </>
   );
 
-  return { actionsFor, dialog };
+  return { actionsFor, dialog, close: setClosing };
 }
