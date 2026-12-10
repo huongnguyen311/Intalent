@@ -109,14 +109,24 @@ export function CampaignsPage() {
                         <div className="text-xs font-medium text-ink-muted mt-0.5">{c.code}</div>
                       </td>
                       <td className={TD}>{c.owner ? userName(users, c.owner) : '—'}</td>
-                      <td className={TD}><span className="block max-w-[200px] truncate" title={jobsLabel(c)}>{jobsLabel(c)}</span></td>
+                      <td className={TD}>
+                        {/* Jobs choose their campaign on the Job form, so an empty cell says so instead of staying blank. */}
+                        {jobsLabel(c)
+                          ? <span className="block max-w-[200px] truncate" title={jobsLabel(c)}>{jobsLabel(c)}</span>
+                          : <span className="text-stone-500 dark:text-gray-400">{t('campaigns.noJobs')}</span>}
+                      </td>
                       <td className={TD}>{fullDate(c.start)} – {fullDate(c.end)}</td>
                       <td className={TD}><CampaignStatusBadge status={displayStatus(c, today)} /></td>
                       <td className={TD}>
-                        <div className="w-32">
-                          <div className="text-sm font-bold text-slate-700 dark:text-gray-200">{t('campaigns.progress', { n: filled, goal: target })}</div>
-                          <div className="h-1.5 mt-1 rounded-full bg-gray-100 overflow-hidden"><div data-testid="progress-bar" className="h-full bg-primary" style={{ width: `${pct}%` }} /></div>
-                        </div>
+                        {/* No hiring target (no jobs, or a draft/cancelled campaign): a dash, not "0/0 hired". */}
+                        {target === 0 ? (
+                          <span className="text-stone-400" title={t('campaigns.noTarget')}>—</span>
+                        ) : (
+                          <div className="w-32">
+                            <div className="text-sm font-bold text-slate-700 dark:text-gray-200">{t('campaigns.progress', { n: filled, goal: target })}</div>
+                            <div className="h-1.5 mt-1 rounded-full bg-gray-100 overflow-hidden"><div data-testid="progress-bar" className="h-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

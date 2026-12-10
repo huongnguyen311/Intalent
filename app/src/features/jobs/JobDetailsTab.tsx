@@ -63,7 +63,7 @@ export function JobDetailsTab({ job }: { job: Job }) {
             <h3 className={POST_HEADING}>{t('jobs.drawer.questions')}</h3>
             <ol className="list-decimal pl-5 space-y-1">
               {job.questions!.map((q) => (
-                <li key={q.id}>{q.label}{q.required && <span className="ml-1 text-xs text-ink-muted">({t('jobs.drawer.required')})</span>}</li>
+                <li key={q.id}>{q.label}{q.required && <>{' '}<span className="text-xs text-ink-muted">({t('jobs.drawer.required')})</span></>}</li>
               ))}
             </ol>
           </div>

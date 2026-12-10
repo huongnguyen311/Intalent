@@ -4,6 +4,9 @@ import { localStamp, salaryRange } from './hiring';
 import { jobStartedAt } from './jobOpenDate';
 import type { Application, Candidate, DemoState, RejectCode, Stage } from './types';
 
+/** Project-management tools and methods: real skills, but not a tech stack, so "Top tech stacks" leaves them out. */
+const NON_TECH_SKILLS = new Set(['jira', 'confluence', 'trello', 'asana', 'scrum', 'kanban', 'agile', 'risk management', 'stakeholder management']);
+
 export type Period = 'day' | 'week' | '3m' | '6m' | 'all';
 
 const PERIOD_DAYS: Record<Exclude<Period, 'all'>, number> = { day: 1, week: 7, '3m': 90, '6m': 180 };
@@ -280,7 +283,7 @@ export function dashboardMetrics(state: DemoState, period: Period, now: Date): D
   const total = candidates.length;
   const pct = (n: number, of: number) => (of ? (n / of) * 100 : 0);
 
-  const topSkills = ranked(tally(candidates.flatMap((c) => c.skills))).slice(0, 6);
+  const topSkills = ranked(tally(candidates.flatMap((c) => c.skills).filter((sk) => !NON_TECH_SKILLS.has(sk.toLowerCase())))).slice(0, 6);
   const topSkillsSum = topSkills.reduce((n, [, c]) => n + c, 0);
   const userName = (id: string) => state.users.find((u) => u.id === id)?.name ?? id;
 

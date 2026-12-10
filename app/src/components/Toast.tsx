@@ -8,6 +8,11 @@ export function toast(message: string, type: ToastType = 'success') {
   return sonnerToast[type](message);
 }
 
+/** A toast with an Undo button, for removals that happen at once (no confirm dialog). */
+export function toastUndo(message: string, undoLabel: string, onUndo: () => void) {
+  return sonnerToast(message, { action: { label: undoLabel, onClick: onUndo }, duration: 6000 });
+}
+
 export function Toaster() {
   return <SonnerToaster />;
 }

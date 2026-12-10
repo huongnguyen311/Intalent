@@ -93,7 +93,7 @@ describe('tenant isolation (AC-01)', () => {
     const { company } = makeTenant();
     useStore.setState({ users: [], company, ui: { lang: 'en', careersLang: 'en', piiUnlocked: false } });
     at('/jobs');
-    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in to InTalent' })).toBeInTheDocument();
   });
 });
 

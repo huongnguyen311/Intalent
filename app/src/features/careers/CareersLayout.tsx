@@ -8,7 +8,7 @@ import { brandScope, CareersLogo, useCareersBrand } from './branding';
 import './careers.css';
 
 const LANGS: Lang[] = ['vi', 'en'];
-const NAV = 'text-sm font-medium text-white/70 hover:text-white transition-colors';
+const NAV = 'text-sm font-medium text-white/85 hover:text-white transition-colors';
 
 /**
  * Public shell for the careers site: dark header with the company's careers brand and a language toggle, page
@@ -63,7 +63,7 @@ export function CareersLayout() {
                   type="button"
                   aria-pressed={lang === l}
                   onClick={() => setLang(l)}
-                  className={`px-2.5 py-1 rounded-full uppercase ${lang === l ? 'bg-white text-stone-900' : 'text-white/60 hover:text-white'}`}
+                  className={`min-w-11 h-10 px-2.5 rounded-full uppercase ${lang === l ? 'bg-white text-stone-900' : 'text-white/80 hover:text-white'}`}
                 >
                   {l}
                 </button>
@@ -88,9 +88,6 @@ export function CareersLayout() {
             <Link to="/careers#jobs" className="hover:text-white">{t('careers.nav.jobs')}</Link>
             <Link to={isCandidate ? '/me' : '/careers/login'} className="hover:text-white">{t(isCandidate ? 'portal.nav.profile' : 'portal.nav.login')}</Link>
           </div>
-        </div>
-        <div className="border-t border-white/[0.06]">
-          <p className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs">{t('careers.footer')}</p>
         </div>
       </footer>
     </div>

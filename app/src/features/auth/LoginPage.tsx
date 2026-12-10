@@ -25,8 +25,10 @@ export function LoginPage() {
   const showNew = useShowNew();
   const [showPassword, setShowPassword] = useState(false);
   const [params] = useSearchParams();
-  // The app pre-fills the demo Super Admin (no password set, so any password works) so a visitor signs in with one click.
-  const [emailValue, setEmailValue] = useState(() => params.get('email') ?? (showNew ? DEMO_EMAIL : ''));
+  // Fields start empty (no credentials sitting in the form); "Use demo account" fills the demo Super Admin in one click.
+  const [emailValue, setEmailValue] = useState(() => params.get('email') ?? '');
+  const [passwordValue, setPasswordValue] = useState('');
+  const useDemo = () => { setEmailValue(DEMO_EMAIL); setPasswordValue(DEMO_PASSWORD); setEmailError(false); setLoginError(''); };
   const [emailError, setEmailError] = useState(false);
   const [loginError, setLoginError] = useState('');
   /** Shows the "Applying for a job? Candidate sign-in" link next to a failed sign in. */
@@ -111,10 +113,13 @@ export function LoginPage() {
   };
 
   return (
-    <div className={`h-screen ${showNew ? "bg-background-light" : "bg-[#f0f2f5]"} flex items-center justify-center p-8`}>
-      <div className="w-full max-w-6xl h-full max-h-[calc(100vh-4rem)] flex rounded-3xl overflow-hidden shadow-xl bg-white border border-gray-100 flex-col lg:flex-row">
-        <div className="w-full lg:w-1/2 p-6 sm:p-8 lg:p-12 flex flex-col justify-center overflow-y-auto">
-          <div className="mb-8">
+    // App: the page itself scrolls on a short screen, never a column inside the card (that hid the Sign Up link at 1024×768).
+    <div className={showNew ? 'min-h-screen bg-background-light flex items-center justify-center p-4 sm:p-6' : 'h-screen bg-[#f0f2f5] flex items-center justify-center p-8'}>
+      <div className={showNew
+        ? 'w-full max-w-6xl flex rounded-3xl overflow-hidden shadow-xl bg-white border border-gray-100 flex-col lg:flex-row'
+        : 'w-full max-w-6xl h-full max-h-[calc(100vh-4rem)] flex rounded-3xl overflow-hidden shadow-xl bg-white border border-gray-100 flex-col lg:flex-row'}>
+        <div className={`w-full lg:w-1/2 flex flex-col justify-center ${showNew ? 'p-6 sm:p-8 lg:px-12 lg:py-8' : 'p-6 sm:p-8 lg:p-12 overflow-y-auto'}`}>
+          <div className={showNew ? 'mb-5' : 'mb-8'}>
             {showNew ? (
               <div className="flex items-center gap-3 mb-1.5">
                 <div className="w-10 h-10 flex items-center justify-center">
@@ -131,9 +136,11 @@ export function LoginPage() {
               </div>
             )}
           </div>
-          <div className="mb-6">
-            <h2 className="text-3xl font-bold text-ink mb-2">Welcome back</h2>
-            <p className="text-base text-ink-muted">Manage CVs and find the perfect match with AI.</p>
+          <div className={showNew ? 'mb-5' : 'mb-6'}>
+            <h2 className="text-3xl font-bold text-ink mb-2">{showNew ? 'Sign in to InTalent' : 'Welcome back'}</h2>
+            <p className={`text-base ${showNew ? 'text-stone-600' : 'text-ink-muted'}`}>
+              {showNew ? "InApps' recruitment workspace: CVs, jobs, pipeline and AI matching in one place." : 'Manage CVs and find the perfect match with AI.'}
+            </p>
           </div>
           <form className="space-y-4 w-full" onSubmit={submit}>
             <div className="space-y-1.5">
@@ -168,7 +175,7 @@ export function LoginPage() {
                 Password <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <input id="password" className={INPUT} placeholder="••••••••" type={showPassword ? 'text' : 'password'} name="password" defaultValue={showNew && !params.get('email') ? DEMO_PASSWORD : undefined} />
+                <input id="password" className={INPUT} placeholder="••••••••" type={showPassword ? 'text' : 'password'} name="password" value={passwordValue} onChange={(e) => setPasswordValue(e.target.value)} />
                 <button
                   type="button"
                   aria-label="Toggle password visibility"
@@ -182,7 +189,7 @@ export function LoginPage() {
             <div className="flex items-center justify-between pt-1">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary" type="checkbox" name="rememberMe" />
-                <span className="text-sm text-ink-muted">Remember me</span>
+                <span className={`text-sm ${showNew ? 'text-stone-600' : 'text-ink-muted'}`}>Remember me</span>
               </label>
               <button
                 type="button"
@@ -198,10 +205,21 @@ export function LoginPage() {
             >
               Log In<span className="material-symbols-outlined text-[20px]">arrow_forward</span>
             </button>
+            {showNew && (
+              <button
+                type="button"
+                onClick={useDemo}
+                data-testid="use-demo"
+                className="w-full h-10 rounded-lg border border-dashed border-stone-300 text-sm font-semibold text-stone-700 hover:border-primary hover:text-primary-ink transition-colors flex items-center justify-center gap-2"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">bolt</span>
+                Use demo account <span className="font-normal text-stone-500">(sample data only)</span>
+              </button>
+            )}
           </form>
           <div className="flex items-center gap-3 my-4">
             <div className="flex-1 h-px bg-line"></div>
-            <span className="text-xs text-ink-muted">or</span>
+            <span className={`text-xs ${showNew ? 'text-stone-600' : 'text-ink-muted'}`}>or</span>
             <div className="flex-1 h-px bg-line"></div>
           </div>
           <div className="w-full relative">
@@ -222,7 +240,7 @@ export function LoginPage() {
               </div>
             </button>
           </div>
-          <div className="mt-6 text-center text-ink-muted">
+          <div className={showNew ? 'mt-5 text-center text-stone-600' : 'mt-6 text-center text-ink-muted'}>
             <p className="text-sm">
               Don&apos;t have an account?{' '}
               <button
@@ -241,12 +259,23 @@ export function LoginPage() {
             )}
           </div>
         </div>
-        <div className="hidden lg:block lg:w-1/2 bg-[#0a192f] relative">
-          <div
-            className="absolute inset-0 z-0 bg-cover bg-center"
-            style={{ backgroundImage: 'url("/assets/images/login-background.jpg")' }}
-          ></div>
-        </div>
+        {showNew ? (
+          // Same warm office photo as the careers site, so the first screen looks like the same product as the last.
+          <div className="hidden lg:block lg:w-1/2 bg-[#fbf8f5] relative">
+            <img
+              src="/assets/images/careers-hero.jpg"
+              alt="The InApps team working together in the office"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          </div>
+        ) : (
+          <div className="hidden lg:block lg:w-1/2 bg-[#0a192f] relative">
+            <div
+              className="absolute inset-0 z-0 bg-cover bg-center"
+              style={{ backgroundImage: 'url("/assets/images/login-background.jpg")' }}
+            ></div>
+          </div>
+        )}
       </div>
     </div>
   );

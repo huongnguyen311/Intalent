@@ -52,7 +52,7 @@ describe('InterviewDialog panel search and date hint', () => {
     const app = useStore.getState().applications.find((a) => a.jobId === 'job-1')!;
     render(<InterviewDialog open app={app} candidateName="A" hasEmail={false} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-04' } });
-    expect(screen.getByTestId('date-hint')).toHaveTextContent('Fri, Dec 4, 2026');
+    expect(screen.getByTestId('date-hint')).toHaveTextContent('Fri, 4 Dec 2026');
   });
 });
 

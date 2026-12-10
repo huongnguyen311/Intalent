@@ -23,7 +23,10 @@ export function PendingReviewBar() {
         className="w-full flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300 text-left"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[18px]">rule</span>
-        <span className="flex-1">{t('pending.title', { n: pending.length, m: total })}</span>
+        <span className="flex-1">{t('pending.title', {
+          who: pending.length === 1 ? t('pending.whoOne') : t('pending.who', { n: pending.length }),
+          what: total === 1 ? t('pending.whatOne') : t('pending.what', { m: total }),
+        })}</span>
         <span className="text-xs font-semibold underline">{t(open ? 'pending.hide' : 'pending.show')}</span>
       </button>
       {open && (

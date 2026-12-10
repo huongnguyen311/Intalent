@@ -193,7 +193,7 @@ describe('CandidatePoolPage', () => {
       renderAt('/candidates');
       expect(screen.getByRole('columnheader', { name: /Added/ })).toBeInTheDocument();
       // The app's date format (EN "Nov 15, 2026"), the same as the CV updated column next to it.
-      expect(screen.getByTestId('pool-added-nov15')).toHaveTextContent('Nov 15, 2026');
+      expect(screen.getByTestId('pool-added-nov15')).toHaveTextContent('15 Nov 2026');
       expect(screen.getByTestId('pool-result-count')).toHaveTextContent('5 candidates in the pool');
     });
 
@@ -203,7 +203,7 @@ describe('CandidatePoolPage', () => {
       expect(screen.getByTestId('pool-result-count')).toHaveTextContent('3 candidates match');
       // Named after the preset when the range is exactly last month (it is, in December 2026).
       const lastMonth = matchingAddedPreset('2026-11-01', '2026-11-30', new Date()) === 'lastMonth';
-      expect(screen.getByTestId('pool-filter-added')).toHaveTextContent(lastMonth ? 'Last month' : 'Nov 1, 2026 – Nov 30, 2026');
+      expect(screen.getByTestId('pool-filter-added')).toHaveTextContent(lastMonth ? 'Last month' : '1 Nov 2026 – 30 Nov 2026');
     });
 
     it('custom from/to inputs write the URL, reset the page and Clear removes them', () => {
@@ -251,7 +251,7 @@ describe('CandidatePoolPage', () => {
     it('a reversed range in the URL is put in order: label, URL and list agree', () => {
       renderAt('/candidates?from=2026-11-30&to=2026-11-15');
       expect(names()).toEqual(['Nov Last', 'Nov Mid']);
-      expect(screen.getByTestId('pool-filter-added')).toHaveTextContent('Nov 15, 2026 – Nov 30, 2026');
+      expect(screen.getByTestId('pool-filter-added')).toHaveTextContent('15 Nov 2026 – 30 Nov 2026');
       const p = new URLSearchParams(search);
       expect([p.get('from'), p.get('to')]).toEqual(['2026-11-15', '2026-11-30']);
     });

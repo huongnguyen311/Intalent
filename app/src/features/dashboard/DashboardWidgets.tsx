@@ -206,13 +206,25 @@ function TodoColumn() {
   // Jobs waiting for this user's approval come first: nothing else tells an approver they are there.
   const approvals = useApprovals();
   // No filter: the list is already in priority order (actionItems), so the top of it is what to do first.
-  const shown = items.slice(0, WIDE_ROWS);
+  // "+N more" opens the rest in place; "Show less" folds it back.
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? items : items.slice(0, WIDE_ROWS);
   return (
     <Column
       id="todo-title"
       title={t('todo.title')}
       count={items.length + (approvals.length ? 1 : 0)}
-      footer={items.length > WIDE_ROWS && t('todo.more', { n: items.length - WIDE_ROWS })}
+      footer={items.length > WIDE_ROWS && (
+        <button
+          type="button"
+          data-testid="todo-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="font-semibold text-primary-ink hover:underline dark:text-primary"
+        >
+          {expanded ? t('todo.less') : t('todo.more', { n: items.length - WIDE_ROWS })}
+        </button>
+      )}
     >
       <ApprovalsRow jobs={approvals} className={`${ROW} ${ROW_HOVER} mb-1`} />
       {items.length === 0 ? (

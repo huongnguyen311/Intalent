@@ -63,9 +63,10 @@ export function RoundPassRates({ applications, jobs, from, until }: { applicatio
                   <td className="py-2 text-right text-xs tabular-nums">
                     {r.pass + r.fail > 0 ? (
                       <span title={t('dashboard.passRates.resultsHint')}>
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">{r.pass} {t('round.result.pass')}</span>
+                        {/* A zero count stays neutral grey: red or green only when there is something to see. */}
+                        <span className={r.pass ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-stone-500 dark:text-gray-400'}>{r.pass} {t('round.result.pass')}</span>
                         {' · '}
-                        <span className="font-semibold text-red-600 dark:text-red-300">{r.fail} {t('round.result.fail')}</span>
+                        <span className={r.fail ? 'font-semibold text-red-700 dark:text-red-300' : 'text-stone-500 dark:text-gray-400'}>{r.fail} {t('round.result.fail')}</span>
                       </span>
                     ) : (
                       <span className="text-muted">—</span>

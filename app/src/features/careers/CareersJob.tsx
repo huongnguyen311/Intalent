@@ -6,6 +6,7 @@ import { useStore } from '../../store/store';
 import { JobPostBody } from './JobPostBody';
 import { JobUnavailable } from './JobBits';
 import { SharePanel, ShareButton } from './JobShare';
+import { formatDate } from '../../i18n/dates';
 
 // Section headings in sentence case: easier to scan than the old small uppercase labels.
 // Each heading keeps its top gap; only the very first one on the card drops it (see BODY).
@@ -41,11 +42,11 @@ export function CareersJobView({ job, jd, preview }: { job: Job; jd?: Jd; previe
     ['group', 'jobs.drawer.headcount', job.headcount ? String(job.headcount) : ''],
     ['timeline', 'jobs.drawer.minYears', job.minYears ? t('jobs.req.years', { n: job.minYears }) : ''],
     ['school', 'jobs.drawer.education', job.education && job.education !== 'any' ? t(`education.${job.education}`) : ''],
-    ['payments', 'careers.job.salary', salary || ''],
-    ['event', 'careers.job.posted', job.openedAt ? new Date(job.openedAt).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB') : ''],
+    ['payments', 'careers.job.salary', salary || t('careers.salary.negotiableShort')],
+    ['event', 'careers.job.posted', job.openedAt ? formatDate(job.openedAt, lang) : ''],
   ];
   return (
-    <article>
+    <article className={preview ? undefined : 'pb-20 lg:pb-0'}>
       {!preview && (
         <Link to="/careers#jobs" className="text-sm font-medium text-ink-muted hover:text-primary inline-flex items-center gap-1 mb-6">
           <span className="material-symbols-outlined text-[18px]">arrow_back</span>
@@ -73,7 +74,10 @@ export function CareersJobView({ job, jd, preview }: { job: Job; jd?: Jd; previe
         </div>
 
         <aside className={`lg:sticky ${preview ? 'lg:top-0' : 'lg:top-24'} bg-white rounded-3xl border border-stone-200/80 shadow-sm shadow-stone-900/[0.03] p-6`}>
-          <h2 className="font-bold">{t('careers.job.overview')}</h2>
+          {/* Apply first: the card is taller than a laptop screen, so a button at its foot scrolled out of reach. */}
+          <Link to={apply} className={`${APPLY} w-full`}>{t('careers.job.apply')}</Link>
+          <p className="mt-3 text-xs text-ink-muted text-center leading-snug">{t('careers.job.applyHint')}</p>
+          <h2 className="mt-6 pt-6 border-t border-hairline font-bold">{t('careers.job.overview')}</h2>
           <dl className="mt-4 space-y-4">
             {facts.filter(([, , v]) => v).map(([icon, label, v]) => (
               <div key={label} className="flex gap-3">
@@ -85,11 +89,15 @@ export function CareersJobView({ job, jd, preview }: { job: Job; jd?: Jd; previe
               </div>
             ))}
           </dl>
-          <Link to={apply} className={`${APPLY} mt-6 w-full`}>{t('careers.job.apply')}</Link>
-          <p className="mt-3 text-xs text-ink-muted text-center leading-snug">{t('careers.job.applyHint')}</p>
           {!preview && <SharePanel job={job} />}
         </aside>
       </div>
+      {/* Phones and tablets: the side card sits at the very end, so Apply also rides along the bottom edge. */}
+      {!preview && (
+        <div data-testid="apply-bar" className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur px-4 py-3">
+          <Link to={apply} className={`${APPLY} w-full`}>{t('careers.job.apply')}</Link>
+        </div>
+      )}
     </article>
   );
 }

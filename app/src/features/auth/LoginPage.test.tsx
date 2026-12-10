@@ -15,13 +15,21 @@ beforeEach(() => {
 describe('LoginPage (app)', () => {
   it('asks for an email instead of signing in silently as Super Admin', () => {
     at('/login');
-    // The demo Super Admin is pre-filled; clearing it must not sign in silently.
-    expect(screen.getByLabelText(/Email Address/)).toHaveValue('admin@company.demo');
-    expect(screen.getByLabelText(/^Password/)).toHaveValue('demo1234');
-    fireEvent.change(screen.getByLabelText(/Email Address/), { target: { value: '' } });
+    // Fields start empty: no credentials sit pre-filled in the form.
+    expect(screen.getByLabelText(/Email Address/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: /Log In/ }));
     expect(screen.getByText('Enter your work email')).toBeInTheDocument();
     expect(screen.queryByText('Total Candidates')).toBeNull();
+  });
+
+  it('"Use demo account" fills the demo Super Admin in one click', () => {
+    at('/login');
+    fireEvent.click(screen.getByTestId('use-demo'));
+    expect(screen.getByLabelText(/Email Address/)).toHaveValue('admin@company.demo');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('demo1234');
+    fireEvent.click(screen.getByRole('button', { name: /Log In/ }));
+    expect(screen.queryByText('Enter your work email')).toBeNull();
   });
 
   it('does not list demo accounts on the sign-in page', () => {

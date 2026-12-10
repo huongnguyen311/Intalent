@@ -143,7 +143,8 @@ describe('UploadPage', () => {
     pick(container, [mk(fileFor(existing.name))]);
     await advance(5_000);
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-    expect(screen.getByText('Skipped')).toBeInTheDocument();
+    // A skipped row says why: the existing profile was kept.
+    expect(screen.getByText(`Skipped: kept the existing profile of ${existing.name}`)).toBeInTheDocument();
     expect(JSON.stringify(useStore.getState().candidates.find((c) => c.id === existing.id))).toBe(snapshot);
   });
 
@@ -362,7 +363,7 @@ describe('sample queue', () => {
     renderShowcase(<UploadPage />);
     expect(screen.getAllByText('Added to Talent Pool')).toHaveLength(3);
     expect(screen.getByText('Merged into existing profile')).toBeInTheDocument();
-    expect(screen.getByText('Skipped')).toBeInTheDocument();
+    expect(screen.getByText('Skipped: kept the existing profile of Tran Van Binh')).toBeInTheDocument();
     expect(screen.getByText('Unsupported file type')).toBeInTheDocument();
     expect(screen.getByText('File exceeds 5 MB')).toBeInTheDocument();
     expect(screen.getByText('Could not extract the CV')).toBeInTheDocument();

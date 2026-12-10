@@ -11,7 +11,8 @@ import { STAGE_COLOR } from '../jobs/JobBits';
 import { awaitsScorecardFrom } from '../../domain/hiring';
 import { normalizeRole } from '../../domain/permissions';
 import { useMe } from '../../store/session';
-import { AI_PILL, MoveToMenu } from './CandidateCard';
+import { AI_PILL, FIT_TONE, fitBand, MoveToMenu } from './CandidateCard';
+import { useShowNew } from '../../hooks';
 import { JobStageProvider } from './jobStageContext';
 
 export const LIST_PAGE_SIZE = 20;
@@ -219,9 +220,10 @@ export function PipelineList({ jobOf, showJob, apps, candidates, onOpen, onMove,
 function ScoreCell({ app }: { app: Application }) {
   const t = useT();
   const user = useMe();
+  const showNew = useShowNew();
   if (normalizeRole(user.role) === 'Interviewer' && awaitsScorecardFrom(app, user.id)) return <span className="text-gray-300">–</span>;
   if (app.aiPending) return <span className="text-xs text-muted dark:text-gray-400">{t('ai.badge.pending')}</span>;
   const e = latestEvaluation(app);
   if (!e || e.noCriteria) return <span className="text-gray-300">–</span>;
-  return <span className={`text-xs font-bold ${AI_PILL}`}>{`✦ ${e.score}`}</span>;
+  return <span className={`text-xs font-bold tabular-nums ${showNew ? `inline-block py-0.5 ${FIT_TONE[fitBand(e.score)]}` : AI_PILL}`}>{`✦ ${e.score}`}</span>;
 }

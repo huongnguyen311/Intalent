@@ -11,7 +11,7 @@ import { useStore } from '../../store/store';
 import { DeleteJdModal } from './DeleteJdModal';
 import { canEditJd } from '../../domain/permissions';
 import { useMe } from '../../store/session';
-import { monthDay, year } from './format';
+import { fullDate, monthDay, year } from './format';
 
 const PAGE_SIZE = 10;
 /** Filter value for JDs without a client. */
@@ -187,10 +187,14 @@ export function JdListPage() {
                       </td>
                       <td className={`${TD}whitespace-nowrap`}><StatusBadge status={jd.status} /></td>
                       <td className="px-4 py-4 whitespace-nowrap text-right">
-                        <div className="text-right">
-                          <div className="text-xs font-bold text-gray-500">{monthDay(jd.updatedAt)}</div>
-                          <div className="text-2xs font-bold text-muted">{year(jd.updatedAt)}</div>
-                        </div>
+                        {isFixtureMode() ? (
+                          <div className="text-right">
+                            <div className="text-xs font-bold text-gray-500">{monthDay(jd.updatedAt)}</div>
+                            <div className="text-2xs font-bold text-muted">{year(jd.updatedAt)}</div>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-bold text-gray-500">{fullDate(jd.updatedAt)}</span>
+                        )}
                       </td>
                       <td className="px-2 py-4 whitespace-nowrap text-center">
                         <Popover

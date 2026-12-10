@@ -155,25 +155,7 @@ export function TodoBell() {
     >
       {(close) => (
         <div className="w-80 max-h-[70vh] overflow-y-auto custom-scrollbar">
-          <div className="px-3 py-2 text-xs font-bold text-ink-muted uppercase tracking-wider">{t('notif.title')}</div>
-          {notes.list.length === 0 ? (
-            <p className="px-3 pb-3 text-sm text-ink-muted">{t('notif.empty')}</p>
-          ) : (
-            notes.list.slice(0, 8).map((n) => {
-              const who = candidates.find((c) => c.id === n.candidateId)?.name ?? '';
-              const job = jobs.find((j) => j.id === n.jobId)?.title ?? '';
-              return (
-                <Link key={n.id} to={href({ kind: 'new', appId: n.appId, jobId: n.jobId, candidateId: n.candidateId })} onClick={close} role="menuitem" className="flex items-start gap-2 px-3 py-2 hover:bg-background-light dark:hover:bg-white/5">
-                  <span aria-hidden="true" className={`material-symbols-outlined text-[18px] mt-0.5 ${NOTIF_ICON[n.kind][1]}`}>{NOTIF_ICON[n.kind][0]}</span>
-                  <span className="min-w-0">
-                    <span className="block text-sm text-slate-800 dark:text-white">{t(`notif.kind.${n.kind}`, { name: who, job })}</span>
-                    <span className="block text-xs text-ink-muted">{formatDateTime(n.at)}</span>
-                  </span>
-                </Link>
-              );
-            })
-          )}
-          <div className="border-t border-gray-100 dark:border-white/10 mt-1" />
+          {/* To do first: the badge on the bell counts these, so the panel opens on what the number means. */}
           <div className="px-3 py-2 text-xs font-bold text-ink-muted uppercase tracking-wider">{t('todo.title')}</div>
           <ApprovalsRow jobs={approvals} onClick={close} />
           {items.length === 0 ? (
@@ -193,6 +175,25 @@ export function TodoBell() {
             })
           )}
           {items.length > 20 && <p className="px-3 py-2 text-xs text-ink-muted">{t('todo.more', { n: items.length - 20 })}</p>}
+          <div className="border-t border-gray-100 dark:border-white/10 mt-1" />
+          <div className="px-3 py-2 text-xs font-bold text-ink-muted uppercase tracking-wider">{t('notif.title')}</div>
+          {notes.list.length === 0 ? (
+            <p className="px-3 pb-3 text-sm text-ink-muted">{t('notif.empty')}</p>
+          ) : (
+            notes.list.slice(0, 8).map((n) => {
+              const who = candidates.find((c) => c.id === n.candidateId)?.name ?? '';
+              const job = jobs.find((j) => j.id === n.jobId)?.title ?? '';
+              return (
+                <Link key={n.id} to={href({ kind: 'new', appId: n.appId, jobId: n.jobId, candidateId: n.candidateId })} onClick={close} role="menuitem" className="flex items-start gap-2 px-3 py-2 hover:bg-background-light dark:hover:bg-white/5">
+                  <span aria-hidden="true" className={`material-symbols-outlined text-[18px] mt-0.5 ${NOTIF_ICON[n.kind][1]}`}>{NOTIF_ICON[n.kind][0]}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm text-slate-800 dark:text-white">{t(`notif.kind.${n.kind}`, { name: who, job })}</span>
+                    <span className="block text-xs text-ink-muted">{formatDateTime(n.at)}</span>
+                  </span>
+                </Link>
+              );
+            })
+          )}
         </div>
       )}
     </Popover>

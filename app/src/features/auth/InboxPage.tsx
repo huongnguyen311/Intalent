@@ -4,8 +4,9 @@ import { BrandMark } from '../../components/BrandMark';
 import { normalizeEmail } from '../../domain/normalize';
 import { useT } from '../../i18n/i18n';
 import { clearMailbox, readMailbox, type MailMessage } from '../../store/platform';
+import { formatDateTime } from '../../i18n/dates';
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const fmt = (iso: string) => formatDateTime(iso, 'en');
 
 /**
  * Demo mailbox: stands in for the email provider (PRD BE-09) so every message the product sends can be read and its

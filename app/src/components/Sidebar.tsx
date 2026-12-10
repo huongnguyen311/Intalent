@@ -151,7 +151,7 @@ export function Sidebar() {
         {!rail && <span className={showNew ? `text-[13px] truncate ${active ? 'font-medium' : 'font-normal'}` : 'text-sm font-medium'}>{t(it.label)}</span>}
         {!rail && it.newTab && <span aria-hidden="true" className="material-symbols-outlined text-[14px] ml-auto opacity-60">open_in_new</span>}
         {!!it.badge && (
-          <span title={t('nav.pendingReview', { n: it.badge })} className={`${rail ? 'absolute translate-x-2.5 -translate-y-2.5' : 'ml-auto'} min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-2xs font-bold text-ink flex items-center justify-center`}>{it.badge}</span>
+          <span title={it.badge === 1 ? t('nav.pendingReviewOne') : t('nav.pendingReview', { n: it.badge })} className={`${rail ? 'absolute translate-x-2.5 -translate-y-2.5' : 'ml-auto'} min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-2xs font-bold text-ink flex items-center justify-center`}>{it.badge}</span>
         )}
       </Link>
     );

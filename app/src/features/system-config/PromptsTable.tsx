@@ -4,12 +4,13 @@ import type { Prompt } from '../../domain/types';
 import { promptDescription, promptName } from './promptCopy';
 import { useLang, useT, type TKey } from '../../i18n/i18n';
 import { PromptEditor } from './PromptEditor';
+import { formatDateTime } from '../../i18n/dates';
 
 const PAGE_SIZE = 10;
 const TH = 'px-6 py-4 text-xs font-bold text-ink-muted uppercase tracking-wider border-b border-line dark:border-dark-raised  ';
 
 /** "3/24/2026, 3:30:21 PM" in English, "15:30:21 24/3/2026" in Vietnamese. */
-const stamp = (iso: string, lang: 'en' | 'vi') => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
+const stamp = (iso: string, lang: 'en' | 'vi') => formatDateTime(iso, lang);
 
 function PenIcon() {
   return (

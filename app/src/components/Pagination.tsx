@@ -1,3 +1,4 @@
+import { isFixtureMode } from '../data/fixtureMockup';
 import { useT, type TKey } from '../i18n/i18n';
 
 /** Words around the numbers; by default they follow the UI language (English matches the mockup word for word). */
@@ -52,12 +53,14 @@ export function Pagination({ page, pageSize, total, noun: nounIn = 'results', la
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
   const strong = 'font-medium text-ink dark:text-white';
+  // One page: the count stays, the page buttons go (nothing to page through). The mockup fixture keeps them.
+  const showNav = pages > 1 || isFixtureMode();
   return (
     <div className="px-6 py-4 border-t border-hairline dark:border-dark-raised flex items-center justify-between">
       <span className="text-xs text-ink-muted">
         {labels.showing} <span className={strong}>{from}-{to}</span> {labels.of} <span className={strong}>{total}</span> {noun}
       </span>
-      <div className="flex items-center gap-2">
+      {showNav && <div className="flex items-center gap-2">
         <button aria-label={labels.prev} disabled={page <= 1} onClick={() => onPage(page - 1)} className={NAV}>
           <span className="material-symbols-outlined text-[18px]">chevron_left</span>
         </button>
@@ -71,7 +74,7 @@ export function Pagination({ page, pageSize, total, noun: nounIn = 'results', la
         <button aria-label={labels.next} disabled={page >= pages} onClick={() => onPage(page + 1)} className={NEXT}>
           <span className="material-symbols-outlined text-[18px]">chevron_right</span>
         </button>
-      </div>
+      </div>}
       {pageSizes && onPageSize && (
         <label className="flex items-center gap-2 text-xs text-ink-muted">
           {rowsLabel}

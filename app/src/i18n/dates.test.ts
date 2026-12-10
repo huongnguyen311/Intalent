@@ -9,7 +9,7 @@ afterEach(() => setLang('en'));
 
 describe('locale-aware dates', () => {
   it('English keeps the mockup formats', () => {
-    expect(formatDate('2026-12-03T00:00:00Z', 'en')).toBe('Dec 3, 2026');
+    expect(formatDate('2026-12-03T00:00:00Z', 'en')).toBe('3 Dec 2026');
     expect(formatDateTime(new Date(2026, 11, 3, 14, 5).toISOString(), 'en')).toBe('3 Dec 2026, 14:05');
   });
 
@@ -19,7 +19,7 @@ describe('locale-aware dates', () => {
   });
 
   it('the shared JD helpers follow the UI language', () => {
-    expect(fullDate('2026-12-03T00:00:00Z')).toBe('Dec 3, 2026');
+    expect(fullDate('2026-12-03T00:00:00Z')).toBe('3 Dec 2026');
     setLang('vi');
     expect(fullDate('2026-12-03T00:00:00Z')).toBe('03/12/2026');
     expect(monthDay('2026-12-03T00:00:00Z')).toBe('03/12');

@@ -1,7 +1,7 @@
 import { useLang } from '../i18n/i18n';
 
 /**
- * The picked day spelled out under a native date input, e.g. "Fri, Dec 4, 2026" / "T6, 04/12/2026".
+ * The picked day spelled out under a native date input, e.g. "Fri, 4 Dec 2026" / "T6, 04/12/2026".
  * A native <input type="date"> shows the browser's locale (often mm/dd/yyyy), which Vietnamese users read
  * as dd/mm; this line removes the doubt. Renders nothing for an empty or invalid value.
  */
@@ -14,7 +14,7 @@ export function DateHint({ value, scope }: { value: string | undefined; scope?: 
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "Fri, Dec 4, 2026" (en) or "T6, 04/12/2026" (vi) from YYYY-MM-DD; '' when unparseable. */
+/** "Fri, 4 Dec 2026" (en) or "T6, 04/12/2026" (vi) from YYYY-MM-DD; '' when unparseable. */
 export function dateHintText(value: string | undefined, lang: 'en' | 'vi'): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
   if (!m) return '';
@@ -25,5 +25,5 @@ export function dateHintText(value: string | undefined, lang: 'en' | 'vi'): stri
     const wd = date.getDay() === 0 ? 'CN' : `T${date.getDay() + 1}`;
     return `${wd}, ${pad(d)}/${pad(mo)}/${y}`;
   }
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return date.toLocaleDateString('en-GB', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }

@@ -41,8 +41,10 @@ export function JobDetailPage() {
   const canEdit = can(user, 'job.edit');
   const users = useStore((s) => s.users);
   const fixture = isFixtureMode();
-  // A job waiting for approval opens on Details, so the approver reads it before "Approve & publish" / "Send back".
-  const [tab, setTab] = useState<JobTab>(() => (!fixture && job?.status === 'pending_approval' ? 'details' : 'pipeline'));
+  // A job waiting for approval opens on Details, so the approver reads it before "Approve & publish" / "Send back";
+  // so does a job with no applicants yet (an empty board says nothing). Jobs with people in them open on the pipeline.
+  const hasApplicants = useStore((s) => s.applications.some((a) => a.jobId === id));
+  const [tab, setTab] = useState<JobTab>(() => (!fixture && (job?.status === 'pending_approval' || !hasApplicants) ? 'details' : 'pipeline'));
   // Tab counts (app only; the mockup's tabs are plain labels).
   const counts = {
     candidates: useStore((s) => s.applications.filter((a) => a.jobId === id).length),
@@ -71,7 +73,8 @@ export function JobDetailPage() {
   const asked = approval ? ago(approval.requestedAt) : undefined;
 
   return (
-    <AppLayout title={t('nav.jobs')} subtitle={t('jobs.subtitle')}>
+    // The header reads "Jobs / <job title>" in the app, so it says which job this is; the fixture keeps the mockup subtitle.
+    <AppLayout title={t('nav.jobs')} subtitle={fixture ? t('jobs.subtitle') : `${t('nav.jobs')} / ${job.title}`}>
       <div className="min-h-full bg-gray-50 dark:bg-dark-canvas">
         <div className="p-4 sm:p-8 max-w-[1400px] mx-auto space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-4">

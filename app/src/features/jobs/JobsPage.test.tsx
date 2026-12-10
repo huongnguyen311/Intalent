@@ -275,7 +275,8 @@ describe('Jobs pagination language', () => {
     useStore.setState({ ui: { ...useStore.getState().ui, lang: 'vi' } });
     renderAt('/jobs');
     expect(screen.getByText(/Hiển thị/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeInTheDocument();
+    // One page of jobs: the count shows, the page buttons are hidden.
+    expect(screen.queryByRole('button', { name: 'Trang trước' })).toBeNull();
     expect(screen.queryByText(/Showing/)).toBeNull();
   });
 });
@@ -484,7 +485,7 @@ describe('Job editor polish', () => {
     // Recruiter(s) is required on create.
     expect(screen.getByRole('group', { name: 'Recruiter(s)' }).querySelector('[data-testid="required-mark"]')).not.toBeNull();
     fireEvent.change(screen.getByLabelText('Target hiring date'), { target: { value: '2026-12-04' } });
-    expect(screen.getByLabelText('Target hiring date').parentElement!.querySelector('[data-testid="date-hint"]')).toHaveTextContent('Fri, Dec 4, 2026');
+    expect(screen.getByLabelText('Target hiring date').parentElement!.querySelector('[data-testid="date-hint"]')).toHaveTextContent('Fri, 4 Dec 2026');
   });
 
 });

@@ -12,6 +12,8 @@ const REASON_KEY: Record<NonNullable<QueueRow['reason']>, TKey> = {
 
 function statusKey(r: QueueRow): TKey {
   if (r.status === 'done') return r.outcome === 'merged' ? 'upload.status.merged' : 'upload.status.created';
+  // A skipped row always says why: HR kept the existing profile instead of merging this duplicate.
+  if (r.status === 'skipped') return r.duplicateName ? 'upload.status.skippedDup' : 'upload.status.skippedKept';
   return `upload.status.${r.status}`;
 }
 
@@ -82,7 +84,7 @@ export function QueueRows({ rows, dark, compact, maxFiles, onResolve, onRetry }:
               ? t(REASON_KEY[r.reason], { max: maxFiles })
               : r.status === 'review'
                 ? t('upload.status.review', { name: r.duplicateName ?? '' })
-                : t(statusKey(r))}
+                : t(statusKey(r), { name: r.duplicateName ?? '' })}
           </span>
           {r.status === 'review' && onResolve && (
             <span className="flex gap-2 shrink-0">
@@ -141,7 +143,7 @@ function CompactRows({ rows, maxFiles, onResolve, onRetry }: { rows: QueueRow[];
             ? t(REASON_KEY[r.reason], { max: maxFiles })
             : r.status === 'review'
               ? reviewLabel(t, r)
-              : t(statusKey(r));
+              : t(statusKey(r), { name: r.duplicateName ?? '' });
         return (
           <li key={r.id} className="upload-row-in flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
             <span className={`size-8 rounded-lg flex items-center justify-center shrink-0 ${pill}`}>

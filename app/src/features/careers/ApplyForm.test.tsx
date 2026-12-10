@@ -62,7 +62,8 @@ describe('Careers site', () => {
 
   it('the apply link carries no tracking code (old ?src links still open the job)', () => {
     renderAt(`/careers/${jobId}?src=${campaignId}-linkedin`);
-    expect(screen.getByRole('link', { name: 'Apply now' })).toHaveAttribute('href', `/careers/${jobId}/apply`);
+    // Side card and the phone bottom bar: every Apply link goes to the form.
+    for (const a of screen.getAllByRole('link', { name: 'Apply now' })) expect(a).toHaveAttribute('href', `/careers/${jobId}/apply`);
   });
 
   it('closed job shows the unavailable page on job and apply routes', () => {

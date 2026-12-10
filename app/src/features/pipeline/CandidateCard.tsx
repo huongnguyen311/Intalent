@@ -116,6 +116,20 @@ function FlagLine({ app, candidate, job }: { app: Application; candidate?: Candi
 /** AI colour on the pipeline (card and list cell): yellow text and icon only, no background, kept apart from the SLA red. */
 export const AI_PILL = 'text-yellow-600 dark:text-yellow-400';
 
+/**
+ * App-only JD-fit bands, so a weak match no longer looks as good as a strong one: under 40 low (neutral grey,
+ * not red: a low fit is not an error, and red stays the SLA-late chip beside it), 40–69 medium (amber), 70+ high
+ * (green). Dark text on a soft fill keeps every band above 4.5:1.
+ * The mockup fixture keeps its single yellow (AI_PILL).
+ */
+export type FitBand = 'low' | 'mid' | 'high';
+export const fitBand = (score: number): FitBand => (score >= 70 ? 'high' : score >= 40 ? 'mid' : 'low');
+export const FIT_TONE: Record<FitBand, string> = {
+  low: 'px-1.5 rounded-md bg-stone-100 text-stone-600 ring-1 ring-stone-200 dark:bg-white/5 dark:text-gray-300 dark:ring-white/10',
+  mid: 'px-1.5 rounded-md bg-amber-50 text-amber-800 ring-1 ring-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
+  high: 'px-1.5 rounded-md bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
+};
+
 /** Shared pill shape for the AI score. */
 const PILL = 'shrink-0 h-5 px-1.5 rounded-md flex items-center gap-0.5 text-2xs font-bold tabular-nums';
 
@@ -144,11 +158,12 @@ function AiBadge({ app }: { app: Application }) {
       </span>
     );
   }
-  // One soft yellow for every score so the pill never reads as the red/amber SLA warning; the number carries the band.
+  // Fixture: one soft yellow for every score (the mockup). App: the colour follows the fit band, with the band named in the tooltip.
   // App-only: a short "Fit" prefix and a tooltip that says what the number is (JD fit); the fixture keeps "✨ 54%".
-  const label = showNew ? t('ai.badge.fit', { n: e.score }) : t('ai.badge.score', { n: e.score });
+  const band = fitBand(e.score);
+  const label = showNew ? `${t('ai.badge.fit', { n: e.score })} · ${t(`ai.badge.band.${band}`)}` : t('ai.badge.score', { n: e.score });
   return (
-    <span data-testid="ai-pill" title={label} aria-label={label} className={`shrink-0 h-5 flex items-center gap-0.5 text-2xs font-bold tabular-nums ${AI_PILL}`}>
+    <span data-testid="ai-pill" title={label} aria-label={label} data-band={showNew ? band : undefined} className={`shrink-0 h-5 flex items-center gap-0.5 text-2xs font-bold tabular-nums ${showNew ? FIT_TONE[band] : AI_PILL}`}>
       {spark()}<span>{showNew ? `${t('ai.badge.fitShort')} ${e.score}%` : `${e.score}%`}</span>
     </span>
   );

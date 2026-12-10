@@ -20,10 +20,14 @@ const questionText = (q: JobQuestion, lang: Lang) => (lang === 'vi' && q.labelVi
 
 type Errors = Partial<Record<'name' | 'contact' | 'email' | 'linkedin' | 'cv' | 'consent', TKey>>;
 
-function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
+/** `required` adds the red star the staff sign-in uses, next to the label (kept outside it, so the field's name stays clean). */
+function Field({ id, label, error, required, children }: { id: string; label: string; error?: string; required?: boolean; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className={LABEL}>{label}</label>
+      <div className="flex items-baseline gap-1">
+        <label htmlFor={id} className={LABEL}>{label}</label>
+        {required && <span aria-hidden="true" className="text-red-600 font-bold">*</span>}
+      </div>
       {children}
       {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
     </div>
@@ -141,9 +145,10 @@ export function ApplyForm() {
     <div className="max-w-xl mx-auto bg-white rounded-3xl border border-line p-6 sm:p-10">
       <h1 className="text-2xl font-bold tracking-tight">{t('careers.apply.title', { job: job.title })}</h1>
       <p className="text-sm text-ink-muted mt-1">{t('careers.apply.subtitle')}</p>
-      <form noValidate onSubmit={submit} className="mt-6 space-y-5">
+      <p className="text-xs text-stone-600 mt-3"><span aria-hidden="true" className="text-red-600 font-bold">*</span> {t('careers.apply.requiredLegend')}</p>
+      <form noValidate onSubmit={submit} className="mt-4 space-y-5">
         {/* CV first: picking it fills the name and phone below ("Upload your CV, we fill the form for you"). */}
-        <Field id="ap-cv" label={t('careers.apply.cv')} error={err('cv')}>
+        <Field id="ap-cv" label={t('careers.apply.cv')} error={err('cv')} required>
           {/* Styled drop zone over a visually hidden input (the browser's own "Choose File" ignores the page language). */}
           <div
             onClick={() => document.getElementById('ap-cv')?.click()}
@@ -163,11 +168,13 @@ export function ApplyForm() {
             </div>
           </div>
           <p className="text-xs text-ink-muted">{t('careers.apply.cvHint')}</p>
-          <input id="ap-cv" type="file" accept=".pdf,.docx" onChange={(e) => pickCv(e.target.files?.[0])} className="sr-only" />
+          <input id="ap-cv" type="file" accept=".pdf,.docx" aria-required="true" onChange={(e) => pickCv(e.target.files?.[0])} className="sr-only" />
         </Field>
-        <Field id="ap-name" label={t('careers.apply.name')} error={err('name')}>
-          <input id="ap-name" className={INPUT} value={form.name} onChange={set('name')} autoComplete="name" />
+        <Field id="ap-name" label={t('careers.apply.name')} error={err('name')} required>
+          <input id="ap-name" aria-required="true" className={INPUT} value={form.name} onChange={set('name')} autoComplete="name" />
         </Field>
+        {/* Email or phone: either one is enough, so neither carries the star; the line below says so. */}
+        <p className="text-xs text-stone-600 -mb-2">{t('careers.apply.contactHint')}</p>
         <Field id="ap-email" label={t('careers.apply.email')} error={err('email') ?? err('contact')}>
           <input id="ap-email" type="email" className={INPUT} value={form.email} onChange={set('email')} autoComplete="email" />
         </Field>
@@ -204,8 +211,13 @@ export function ApplyForm() {
         <div>
           <label className="flex items-start gap-3 text-sm cursor-pointer">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 size-4 accent-primary" />
-            <span>{t('careers.apply.consent', { company: employer })}</span>
+            <span>{t('careers.apply.consent', { company: employer })} <span aria-hidden="true" className="text-red-600 font-bold">*</span></span>
           </label>
+          {/* No separate privacy page in this demo: the notice opens in place under the consent box. */}
+          <details className="mt-2 ml-7 text-xs text-stone-600">
+            <summary className="cursor-pointer font-semibold text-primary-ink hover:underline w-fit">{t('careers.apply.privacyLink')}</summary>
+            <p className="mt-1.5 leading-relaxed">{t('careers.apply.privacyBody', { company: employer })}</p>
+          </details>
           {errors.consent && <p role="alert" className="text-xs text-red-500 mt-1.5">{t(errors.consent)}</p>}
         </div>
         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">

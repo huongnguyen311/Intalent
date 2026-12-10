@@ -496,7 +496,8 @@ export function AssistantPage() {
     <AppLayout title={t('nav.aiSearch')} bare>
       <div className="flex flex-col h-full bg-gray-50 dark:bg-dark-canvas overflow-hidden">
         <div className="px-8 h-16 flex items-center shrink-0 border-b border-gray-100 dark:border-dark-raised bg-white dark:bg-dark-surface z-20 gap-3">
-          <h2 className="text-xl font-bold text-ink dark:text-white">{t('assistant.title')}</h2>
+          {/* Same name as the sidebar entry (the mockup fixture keeps its "AI Assistant" heading). */}
+          <h2 className="text-xl font-bold text-ink dark:text-white">{t(isFixtureMode() ? 'assistant.title' : 'nav.aiSearch')}</h2>
           <button
             onClick={() => setHistoryOpen(true)}
             aria-expanded={historyOpen}

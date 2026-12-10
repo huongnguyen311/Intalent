@@ -87,7 +87,7 @@ export function CareersHome() {
                             <button
                               type="button"
                               onClick={() => pick(k, v)}
-                              aria-label={t('careers.hero.chipLabel', { name: v, count: n })}
+                              aria-label={n === 1 ? t('careers.hero.chipLabelOne', { name: v }) : t('careers.hero.chipLabel', { name: v, count: n })}
                               className="h-9 pl-3.5 pr-2 inline-flex items-center gap-2 rounded-full bg-white ring-1 ring-stone-200 text-sm font-medium text-stone-700 hover:ring-primary hover:text-primary-ink transition-colors"
                             >
                               {v}
@@ -155,9 +155,14 @@ export function CareersHome() {
               <p className="mt-2 text-ink-muted">{t(all.length === 0 ? 'careers.home.empty' : 'careers.filter.noMatch')}</p>
             </div>
           ) : (
-            <ul data-testid="careers-grid" className="mt-8 grid gap-3">
+            <>
+            <p data-testid="careers-count" aria-live="polite" className="mt-8 text-sm font-semibold text-stone-600">
+              {jobs.length === 1 ? t('careers.jobs.countOne') : t('careers.jobs.count', { n: jobs.length })}
+            </p>
+            <ul data-testid="careers-grid" className="mt-3 grid gap-3">
               {jobs.map((job) => <JobRow key={job.id} job={job} />)}
             </ul>
+            </>
           )}
         </div>
       </section>
@@ -221,7 +226,9 @@ function JobRow({ job }: { job: Job }) {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {job.level && <span className="px-3 py-1 rounded-full bg-stone-100 ring-1 ring-stone-200/70 text-xs font-semibold text-stone-600">{job.level}</span>}
-          {salary && <span className="px-3 py-1 rounded-full bg-emerald-50 ring-1 ring-emerald-100 text-xs font-semibold text-emerald-700">{salary}</span>}
+          {salary
+            ? <span className="px-3 py-1 rounded-full bg-emerald-50 ring-1 ring-emerald-100 text-xs font-semibold text-emerald-700">{salary}</span>
+            : <span className="px-3 py-1 rounded-full bg-stone-100 ring-1 ring-stone-200/70 text-xs font-semibold text-stone-600">{t('careers.salary.negotiable')}</span>}
           <span className="ml-auto sm:ml-3 inline-flex items-center gap-1 text-sm font-bold text-stone-500 group-hover:text-primary-ink">
             <span className="sm:sr-only">{t('careers.card.view')}</span>
             <span className="size-9 grid place-items-center rounded-full bg-stone-100 group-hover:bg-primary group-hover:text-white transition-colors">

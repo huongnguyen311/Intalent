@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { CvProject, EducationEntry, WorkExperience } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
+import { toastUndo } from '../../components/Toast';
+import { translate } from '../../i18n/translate';
+import { appLang } from '../../i18n/dates';
 
 const CARD = 'group relative p-4 rounded-xl border border-line dark:border-dark-line bg-background-light dark:bg-dark-surface';
 const SUB_LABEL = 'block text-xs font-medium text-ink-muted';
@@ -8,7 +11,11 @@ const SUB_LABEL = 'block text-xs font-medium text-ink-muted';
 const SUB_INPUT_RO = 'block w-full px-0 py-1 border-0 bg-transparent text-sm text-ink dark:text-white cursor-default focus:outline-none focus:ring-0';
 const SUB_INPUT_EDIT = 'block w-full rounded-lg border border-line dark:border-dark-line bg-white dark:bg-dark-canvas text-sm text-ink dark:text-white p-2 cursor-text hover:border-primary/50 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors';
 const ADD_BTN = 'flex items-center gap-1 text-sm font-semibold text-primary hover:underline';
-const REMOVE_BTN = 'opacity-60 group-hover:opacity-100 focus:opacity-100 flex items-center justify-center size-7 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors';
+/** Removals apply at once; a toast offers Undo, which puts the previous list back. */
+function undoable(message: string, undo: () => void) {
+  toastUndo(message, translate(appLang(), 'common.undo'), undo);
+}
+const REMOVE_BTN = 'opacity-60 group-hover:opacity-100 focus:opacity-100 flex items-center justify-center size-9 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors';
 
 /** A list of short values (skills, tags, domains) shown as chips; editable chips get a remove button and an add box. */
 export function ChipsField({ label, values, editing, onChange, chipClass, emptyText, placeholder }: {
@@ -36,7 +43,7 @@ export function ChipsField({ label, values, editing, onChange, chipClass, emptyT
           <span key={s} className={`${chipClass} group/chip`}>
             {s}
             {editing && (
-              <button type="button" aria-label={t('profile.chip.remove', { value: s })} onClick={() => onChange(values.filter((x) => x !== s))} className="flex items-center hover:text-red-600 opacity-40 group-hover/chip:opacity-100 focus:opacity-100">
+              <button type="button" aria-label={t('profile.chip.remove', { value: s })} onClick={() => { onChange(values.filter((x) => x !== s)); undoable(t('profile.removedValue', { value: s }), () => onChange(values)); }} className="flex items-center hover:text-red-600 opacity-40 group-hover/chip:opacity-100 focus:opacity-100">
                 <span className="material-symbols-outlined text-[14px]">close</span>
               </button>
             )}
@@ -92,7 +99,7 @@ export function ExperienceEditor({ items, editing, onChange }: { items: WorkExpe
         <div key={i} className={CARD}>
           {editing && (
             <div className="flex justify-end -mt-2 -mr-2 mb-1">
-              <button type="button" className={REMOVE_BTN} aria-label={t('profile.exp.remove')} title={t('profile.exp.remove')} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+              <button type="button" className={REMOVE_BTN} aria-label={t('profile.exp.remove')} title={t('profile.exp.remove')} onClick={() => { onChange(items.filter((_, j) => j !== i)); undoable(t('profile.removedEntry'), () => onChange(items)); }}>
                 <span className="material-symbols-outlined text-[18px]">delete</span>
               </button>
             </div>
@@ -140,7 +147,7 @@ export function EducationEditor({ items, editing, onChange }: { items: Education
         <div key={i} className={CARD}>
           {editing && (
             <div className="flex justify-end -mt-2 -mr-2 mb-1">
-              <button type="button" className={REMOVE_BTN} aria-label={t('profile.edu.remove')} title={t('profile.edu.remove')} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+              <button type="button" className={REMOVE_BTN} aria-label={t('profile.edu.remove')} title={t('profile.edu.remove')} onClick={() => { onChange(items.filter((_, j) => j !== i)); undoable(t('profile.removedEntry'), () => onChange(items)); }}>
                 <span className="material-symbols-outlined text-[18px]">delete</span>
               </button>
             </div>
@@ -171,7 +178,7 @@ export function ProjectsEditor({ items, editing, onChange, techChipClass }: { it
         <div key={i} className={CARD}>
           {editing && (
             <div className="flex justify-end -mt-2 -mr-2 mb-1">
-              <button type="button" className={REMOVE_BTN} aria-label={t('profile.proj.remove')} title={t('profile.proj.remove')} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+              <button type="button" className={REMOVE_BTN} aria-label={t('profile.proj.remove')} title={t('profile.proj.remove')} onClick={() => { onChange(items.filter((_, j) => j !== i)); undoable(t('profile.removedEntry'), () => onChange(items)); }}>
                 <span className="material-symbols-outlined text-[18px]">delete</span>
               </button>
             </div>

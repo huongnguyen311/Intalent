@@ -8,6 +8,7 @@ import type { TaxonomyItem } from '../../domain/types';
 import { useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 import { BTN_PRIMARY as PRIMARY_BTN, FIELD } from '../../components/ui';
+import { formatDate } from '../../i18n/dates';
 
 type Kind = TaxonomyItem['kind'];
 type Sort = 'newest' | 'oldest' | 'name';
@@ -30,8 +31,9 @@ const TH = 'px-4 py-2.5 text-xs font-bold text-ink-muted uppercase tracking-wide
 const TD = 'px-4 py-2.5 whitespace-nowrap';
 const CHECK = 'rounded border-gray-300 text-primary focus:ring-primary dark:bg-dark-surface dark:border-dark-line';
 
-/** "2026-02-24" -> "2/24/2026" (read from the date part, so no timezone shift). */
+/** "2026-02-24" -> "2/24/2026" in the mockup fixture (its pixel diff), else the app-wide "24 Feb 2026". */
 const mdy = (iso: string) => {
+  if (!isFixtureMode()) return formatDate(iso.slice(0, 10));
   const [y, m, d] = iso.slice(0, 10).split('-');
   return `${Number(m)}/${Number(d)}/${y}`;
 };

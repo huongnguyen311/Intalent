@@ -2,6 +2,7 @@ import { jobStageLabel, jobStages } from '../../domain/pipelineConfig';
 import { STAGES, stageLabel } from '../../domain/stages';
 import type { Job, Stage } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
+import { isFixtureMode } from '../../data/fixtureMockup';
 
 const STATUS_STYLE: Record<Job['status'], { pill: string; dot: string }> = {
   open: { pill: 'bg-emerald-50 text-emerald-500', dot: 'bg-emerald-500' },
@@ -51,7 +52,7 @@ export function StageBar({ counts, compact, job }: { counts: Record<Stage, numbe
   const stages = job ? jobStages(job, used) : STAGES;
   const label = (s: Stage) => (job ? jobStageLabel(job, s, lang) : stageLabel(s, lang));
   return (
-    <div className={`relative group/bar ${compact ? 'w-28' : 'w-40'}`}>
+    <div className={`relative group/bar ${compact ? 'w-28' : 'w-40'}`} tabIndex={total ? 0 : undefined} aria-label={total ? stages.filter((s) => counts[s] > 0).map((s) => `${label(s)}: ${counts[s]}`).join(', ') : undefined}>
       <div className="flex h-2 rounded-full overflow-hidden bg-gray-100">
         {stages.filter((s) => counts[s] > 0).map((s) => (
           <div key={s} data-stage={s} style={{ width: `${(counts[s] / total) * 100}%`, background: STAGE_COLOR[s] }} />
@@ -59,8 +60,11 @@ export function StageBar({ counts, compact, job }: { counts: Record<Stage, numbe
       </div>
       {/* Compact (Jobs list): the count only shows while the pointer is on this cell (not the row); it keeps its space so rows don't jump.
           Named groups (bar / cell) so hovering the row's `group` elsewhere never opens anything here. */}
-      <div className={`text-2xs font-bold text-muted mt-1 ${compact ? 'opacity-0 transition-opacity group-hover/cell:opacity-100' : ''}`}>{t('jobs.bar.total', { n: total })}</div>
-      <div role="tooltip" className="hidden group-hover/bar:block absolute left-0 top-full mt-1 z-20 bg-white border border-gray-100 shadow-lg rounded-xl p-3 w-52 space-y-1">
+      {/* App: the count always shows (a bare bar said nothing); the mockup fixture keeps it on hover only. */}
+      <div className={`text-2xs font-bold mt-1 ${compact && isFixtureMode() ? 'text-muted opacity-0 transition-opacity group-hover/cell:opacity-100' : 'text-stone-600 dark:text-gray-300'}`}>
+        {total === 1 ? t('jobs.bar.totalOne') : t('jobs.bar.total', { n: total })}
+      </div>
+      <div role="tooltip" className="hidden group-hover/bar:block group-focus-within/bar:block absolute left-0 top-full mt-1 z-20 bg-white border border-gray-100 shadow-lg rounded-xl p-3 w-52 space-y-1">
         {stages.map((s) => (
           <div key={s} className="flex items-center justify-between text-xs text-slate-600">
             <span className="flex items-center gap-2">

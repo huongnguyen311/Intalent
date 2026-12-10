@@ -39,13 +39,16 @@ const SENIORITY_ABBR: Record<string, string> = { Middle: 'Mid', Principal: 'Prin
 const CARD = 'bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm';
 const LABEL = 'text-2xs font-bold text-muted uppercase tracking-widest';
 
-export function seniorityRows(seniority: Record<string, number>) {
+/** Levels in order; `abbreviate` (the dashboard's narrow column chart) shortens Middle / Principal / Architect. */
+export function seniorityRows(seniority: Record<string, number>, abbreviate = true) {
   const merged: Record<string, number> = {};
   for (const [k, v] of Object.entries(seniority)) {
-    const name = SENIORITY_ABBR[k] ?? k;
+    const name = abbreviate ? SENIORITY_ABBR[k] ?? k : k;
     merged[name] = (merged[name] ?? 0) + v;
   }
-  const rank = (n: string) => (SENIORITY_ORDER.includes(n) ? SENIORITY_ORDER.indexOf(n) : SENIORITY_ORDER.length);
+  const full = (n: string) => Object.entries(SENIORITY_ABBR).find(([, abbr]) => abbr === n)?.[0] ?? n;
+  const order = abbreviate ? SENIORITY_ORDER : SENIORITY_ORDER.map(full);
+  const rank = (n: string) => (order.includes(n) ? order.indexOf(n) : order.length);
   return Object.entries(merged)
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => rank(a.name) - rank(b.name));

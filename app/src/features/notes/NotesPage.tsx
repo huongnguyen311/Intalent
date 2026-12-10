@@ -8,6 +8,7 @@ import { useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
 import { IntakeModal } from '../intake/IntakeModal';
+import { formatDate } from '../../i18n/dates';
 
 const TH = 'px-6 py-4 text-xs font-bold text-ink-muted uppercase tracking-wider border-b border-line dark:border-dark-raised';
 const TD = 'px-6 py-4 text-sm text-ink dark:text-white';
@@ -73,7 +74,7 @@ export function NotesPanel({ addOpen: ctrlOpen, onAddClose }: PanelProps) {
                     <td className={`${TD} whitespace-nowrap`}>{n.contact}</td>
                     <td className={`${TD} text-ink-muted max-w-[320px]`}>{n.text}</td>
                     <td className={`${TD} whitespace-nowrap`}>{userName(users, n.createdBy)}</td>
-                    <td className={`${TD} whitespace-nowrap text-ink-muted`}>{n.createdAt.slice(0, 10)}</td>
+                    <td className={`${TD} whitespace-nowrap text-ink-muted`}>{formatDate(n.createdAt)}</td>
                     <td className={`${TD} whitespace-nowrap text-center`}>
                       {n.convertedToCandidateId ? (
                         <Link to={`/candidates/${n.convertedToCandidateId}`} className="text-sm font-medium text-primary hover:underline">

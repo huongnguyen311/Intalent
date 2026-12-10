@@ -11,6 +11,7 @@ import { useMe } from '../../store/session';
 import { useStore } from '../../store/store';
 import { OfferResponse } from './OfferResponse';
 import { useEmployerName } from '../careers/branding';
+import { formatDate } from '../../i18n/dates';
 
 const INPUT = 'w-full h-11 px-4 rounded-lg bg-background-light ring-1 ring-gray-200 focus:ring-2 focus:ring-primary outline-none text-sm';
 const CV_LIMITS = { ...UPLOAD_LIMITS, extensions: ['pdf', 'docx'] };
@@ -131,7 +132,7 @@ function Portal({ candidate: c, userId }: { candidate: Candidate; userId: string
   const mine = applications
     .filter((a) => a.candidateId === c.id && candidateCanSee(a))
     .sort((a, b) => b.addedAt.localeCompare(a.addedAt));
-  const fmt = (iso: string) => new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB');
+  const fmt = (iso: string) => formatDate(iso, lang);
   const versions = [...(c.cvVersions ?? [])].reverse();
 
   // Profile strength: a nudge, not a gate.

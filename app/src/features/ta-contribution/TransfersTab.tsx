@@ -6,6 +6,7 @@ import { assignableUsers, userName } from '../../domain/users';
 import { useLang, useT } from '../../i18n/i18n';
 import { me } from '../../store/session';
 import { useStore } from '../../store/store';
+import { formatDateTime } from '../../i18n/dates';
 
 const SELECT = 'px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-dark-line bg-white dark:bg-dark-surface text-gray-700 dark:text-gray-300';
 const TH = 'px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-300';
@@ -14,7 +15,6 @@ const TH = 'px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-300';
 export function TransfersTab({ period }: { period: Period }) {
   const t = useT();
   const [lang] = useLang();
-  const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
   const candidates = useStore((s) => s.candidates);
   const users = useStore((s) => s.users);
   const activities = useStore((s) => s.activities);
@@ -70,7 +70,7 @@ export function TransfersTab({ period }: { period: Period }) {
           <tbody className="divide-y divide-gray-100 dark:divide-dark-line bg-white dark:bg-dark-surface">
             {rows.map((a, i) => (
               <tr key={`${a.at}-${i}`}>
-                <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{new Date(a.at).toLocaleString(locale)}</td>
+                <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{formatDateTime(a.at, lang)}</td>
                 <td className="px-4 py-3 text-gray-900 dark:text-white">{candidateName(a.candidateId)}</td>
                 <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{nameOf(a.from)}</td>
                 <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{nameOf(a.to)}</td>

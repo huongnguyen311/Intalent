@@ -126,6 +126,8 @@ function toPatch(k: keyof Draft, d: Draft, c: Candidate): CandidatePatch {
 
 /** "github.com/x" and "https://github.com/x" both open. */
 const href = (url: string) => (/^https?:\/\//.test(url) ? url : `https://${url}`);
+/** Demo-data links (example.com hosts) lead nowhere, so they get no "open" link. */
+const isSampleUrl = (url: string) => /(^|[./])example\.(com|org|net)(\/|$)/i.test(url.replace(/^https?:\/\//, ''));
 
 const TOGGLE =
   "relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/20 dark:peer-focus:ring-primary/40 rounded-full peer dark:bg-dark-raised peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary";
@@ -204,8 +206,10 @@ const FieldError = ({ id, children }: { id: string; children: string }) => (
   <p id={id} role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">{children}</p>
 );
 
-function SecretField({ label, value, editing, onChange, onCommit, locked = false, onUnlock, error, actions }: {
+function SecretField({ label, value, editing, onChange, onCommit, locked = false, onUnlock, error, actions, shown, onToggle }: {
   label: string; value: string; editing: boolean; onChange: (v: string) => void; onCommit?: () => void;
+  /** Shown on screen: one switch for email, phone and the CV preview, so the preview never shows what the form masks. */
+  shown: boolean; onToggle: () => void;
   /** Buttons that act on this value (send email, open chat apps), right of the label. */
   actions?: React.ReactNode;
   /** Shown under the field; also marks the input invalid. */
@@ -217,7 +221,6 @@ function SecretField({ label, value, editing, onChange, onCommit, locked = false
 }) {
   const t = useT();
   const unlocked = useStore((s) => s.ui.piiUnlocked);
-  const [shown, setShown] = useState(false);
   // Contact data stays masked until revealed; only a revealed value can be edited.
   const visible = !locked && (shown || unlocked || Boolean(error));
   const editable = editing && visible;
@@ -244,7 +247,7 @@ function SecretField({ label, value, editing, onChange, onCommit, locked = false
         {!locked && <button
           type="button"
           aria-label={t(visible ? 'profile.hide' : 'profile.show')}
-          onClick={() => setShown(!shown)}
+          onClick={onToggle}
           className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-primary transition-colors material-symbols-outlined text-[20px]"
         >
           {visible ? 'visibility' : 'visibility_off'}
@@ -323,6 +326,9 @@ export function CandidateProfilePage() {
   // opens it with a logged "show contact"; roles without contact permission never see it.
   const contact = useStore((s) => (candidate ? contactAccess(user, candidate, s.applications, s.jobs, s.activities) : 'none'));
   const pii = contact === 'full';
+  const piiOnScreen = useStore((s) => s.ui.piiUnlocked);
+  const [contactShown, setContactShown] = useState(false);
+  const toggleContact = () => setContactShown((v) => !v);
   const revealContact = contact === 'reveal' && candidate
     ? () => { useStore.getState().revealContact(candidate.id, me()); toast(t('profile.contactRevealed')); }
     : undefined;
@@ -441,8 +447,10 @@ export function CandidateProfilePage() {
             {/* Page-level actions stay in the header, in reach wherever the profile is scrolled to. */}
             <div className="flex items-center gap-4 shrink-0">
               {editing && (
-                <span role="status" className={`hidden sm:flex items-center gap-1 text-xs font-medium text-ink-muted transition-opacity ${savedAt ? 'opacity-100' : 'opacity-0'}`}>
-                  {savedAt && <><span aria-hidden="true" className="material-symbols-outlined text-[16px] text-green-600">cloud_done</span>{savedText}</>}
+                // Before the first save it says edits save on their own (there is no Save button to look for).
+                <span role="status" data-testid="profile-save-status" className="hidden sm:flex items-center gap-1 text-xs font-medium text-stone-600 dark:text-gray-300">
+                  <span aria-hidden="true" className={`material-symbols-outlined text-[16px] ${savedAt ? 'text-green-600' : 'text-stone-400'}`}>{savedAt ? 'cloud_done' : 'cloud_sync'}</span>
+                  {savedAt ? savedText : t('profile.inline.autoSave')}
                 </span>
               )}
             </div>
@@ -471,14 +479,14 @@ export function CandidateProfilePage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                   <TextField label={t('profile.field.fullName')} {...field('name')} autoFocus={params.get('edit') === '1'} />
                   <TextField label={t('profile.field.role')} {...field('title')} />
-                  <SecretField label={t('profile.field.email')} value={form.email} editing={editing} onChange={set('email')} onCommit={() => commit()} locked={!pii} onUnlock={revealContact} error={errors.email ? t('profile.err.email') : undefined}
+                  <SecretField label={t('profile.field.email')} value={form.email} editing={editing} onChange={set('email')} onCommit={() => commit()} locked={!pii} onUnlock={revealContact} shown={contactShown} onToggle={toggleContact} error={errors.email ? t('profile.err.email') : undefined}
                     actions={pii && perm('email.send') && (
                       <button onClick={() => setMailing(true)} disabled={!c.email} className={CONTACT_BTN} title={t('profile.tip.sendEmail')} aria-label={t('profile.tip.sendEmail')}>
                         <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-600">mail</span>
                       </button>
                     )}
                   />
-                  <SecretField label={t('profile.field.phone')} value={form.phone} editing={editing} onChange={set('phone')} onCommit={() => commit()} locked={!pii} onUnlock={revealContact} error={errors.phone ? t('profile.err.phone') : undefined}
+                  <SecretField label={t('profile.field.phone')} value={form.phone} editing={editing} onChange={set('phone')} onCommit={() => commit()} locked={!pii} onUnlock={revealContact} shown={contactShown} onToggle={toggleContact} error={errors.phone ? t('profile.err.phone') : undefined}
                     actions={pii && (
                       <>
                         <a href={zaloUrl(c.phone)} target="_blank" rel="noopener noreferrer" aria-disabled={!c.phone || undefined} className={`${CONTACT_BTN} ${c.phone ? '' : 'pointer-events-none opacity-40'}`} title={t('profile.tip.zalo')} aria-label={t('profile.tip.zalo')}>
@@ -491,7 +499,7 @@ export function CandidateProfilePage() {
                     )}
                   />
                   <TextField label={t('profile.field.location')} {...field('location')} />
-                  <TextField label={t('profile.field.linkedin')} {...field('linkedin')} link={c.linkedin ? { href: href(c.linkedin), label: t('profile.openLinkedin') } : undefined} />
+                  <TextField label={t('profile.field.linkedin')} {...field('linkedin')} link={c.linkedin && !isSampleUrl(c.linkedin) ? { href: href(c.linkedin), label: t('profile.openLinkedin') } : undefined} />
                   <TextField label={t('profile.field.github')} {...field('github')} link={c.github ? { href: href(c.github), label: t('profile.openLink') } : undefined} />
                   <TextField label={t('profile.field.portfolio')} {...field('portfolio')} link={c.portfolio ? { href: href(c.portfolio), label: t('profile.openLink') } : undefined} />
                 </div>
@@ -636,7 +644,7 @@ export function CandidateProfilePage() {
               </div>
             </div>
             <div className="flex-1 relative overflow-hidden">
-              <div ref={cvRef}><CvDocument c={c} zoom={zoom} maskContact={!pii} /></div>
+              <div ref={cvRef}><CvDocument c={c} zoom={zoom} maskContact={!pii || !(contactShown || piiOnScreen)} /></div>
             </div>
           </div>
         </div>

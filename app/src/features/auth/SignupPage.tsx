@@ -26,21 +26,49 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INVITE_ROLES = ROLES.filter((r) => r !== 'Super Admin' && r !== 'Candidate');
 const DRAFT_KEY = 'intalent-signup-draft';
 
+/**
+ * Frame for sign-up, password reset, verification and invitations: the same split card as the sign-in page
+ * (form left, the careers office photo right on wide screens), so every auth screen looks like one product.
+ */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background-light flex items-center justify-center p-6">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-gray-100 p-8 space-y-6">
-        <div className="flex items-center gap-3">
-          <BrandMark className="h-9" />
-          <span className="text-xl font-bold tracking-tight text-ink">InTalent</span>
+    <div className="min-h-screen bg-background-light flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-lg lg:max-w-6xl flex rounded-3xl overflow-hidden shadow-xl bg-white border border-gray-100">
+        <div className="w-full lg:w-1/2 p-6 sm:p-8 lg:px-12 lg:py-10 space-y-6 flex flex-col justify-center">
+          <div className="flex items-center gap-3">
+            <BrandMark className="h-9" />
+            <span className="text-xl font-bold tracking-tight text-ink">InTalent</span>
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-ink">{title}</h1>
+            {subtitle && <p className="text-sm text-stone-600 mt-1">{subtitle}</p>}
+          </div>
+          {children}
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-ink">{title}</h1>
-          {subtitle && <p className="text-sm text-ink-muted mt-1">{subtitle}</p>}
+        <div className="hidden lg:block lg:w-1/2 bg-[#fbf8f5] relative min-h-[560px]">
+          <img src="/assets/images/careers-hero.jpg" alt="The InApps team working together in the office" className="absolute inset-0 h-full w-full object-cover" />
         </div>
-        {children}
       </div>
     </div>
+  );
+}
+
+/** Password input with a show/hide eye, as on the sign-in page. */
+function PasswordInput({ value, onChange, ariaLabel }: { value: string; onChange: (v: string) => void; ariaLabel?: string }) {
+  const t = useT();
+  const [show, setShow] = useState(false);
+  return (
+    <span className="relative block">
+      <input type={show ? 'text' : 'password'} aria-label={ariaLabel} className={`${FIELD} pr-11`} value={value} onChange={(e) => onChange(e.target.value)} />
+      <button
+        type="button"
+        aria-label={t(show ? 'profile.hide' : 'profile.show')}
+        onClick={() => setShow((v) => !v)}
+        className="absolute right-1 top-1/2 -translate-y-1/2 size-9 grid place-items-center rounded-md text-gray-500 hover:text-primary material-symbols-outlined text-[20px]"
+      >
+        {show ? 'visibility_off' : 'visibility'}
+      </button>
+    </span>
   );
 }
 
@@ -171,9 +199,15 @@ export function SignupPage() {
   };
 
   const progress = (
-    <ol className="flex gap-2" aria-label={t('signup.progress')}>
+    // Each segment is named under its bar, so the visitor sees how long sign-up is and where they are.
+    <ol className="grid grid-cols-4 gap-2" aria-label={t('signup.progress')}>
       {STEPS.map((s, i) => (
-        <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex-1 h-1.5 rounded-full ${i <= step ? 'bg-primary' : 'bg-gray-200'}`} title={t(`signup.step.${s}`)} />
+        <li key={s} aria-current={i === step ? 'step' : undefined} className="min-w-0">
+          <span aria-hidden="true" className={`block h-1.5 rounded-full ${i <= step ? 'bg-primary' : 'bg-gray-200'}`} />
+          <span className={`mt-1.5 block text-xs leading-snug ${i === step ? 'font-bold text-ink' : i < step ? 'font-medium text-stone-600' : 'text-stone-500'}`}>
+            {i + 1}. {t(`signup.step.${s}`)}
+          </span>
+        </li>
       ))}
     </ol>
   );
@@ -185,7 +219,7 @@ export function SignupPage() {
         <form onSubmit={submitAccount} className="space-y-4" noValidate>
           <label className="block space-y-1"><span className={LABEL}>{t('signup.name')}</span><input className={FIELD} value={account.name} onChange={(e) => setAccount({ ...account, name: e.target.value })} /></label>
           <label className="block space-y-1"><span className={LABEL}>{t('signup.email')}</span><input type="email" className={FIELD} value={account.email} onChange={(e) => setAccount({ ...account, email: e.target.value })} /></label>
-          <label className="block space-y-1"><span className={LABEL}>{t('signup.password')}</span><input type="password" className={FIELD} value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} /></label>
+          <label className="block space-y-1"><span className={LABEL}>{t('signup.password')}</span><PasswordInput value={account.password} onChange={(v) => setAccount({ ...account, password: v })} /></label>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex items-center justify-between">
             <Link to="/login" className="text-sm font-bold text-primary hover:underline">{t('signup.haveAccount')}</Link>
@@ -373,8 +407,8 @@ export function ResetPasswordPage() {
   return (
     <AuthShell title={t('reset.title')} subtitle={check.token.email}>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <label className="block space-y-1"><span className={LABEL}>{t('reset.new')}</span><input type="password" className={FIELD} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-        <label className="block space-y-1"><span className={LABEL}>{t('reset.confirm')}</span><input type="password" className={FIELD} value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
+        <label className="block space-y-1"><span className={LABEL}>{t('reset.new')}</span><PasswordInput value={pw} onChange={setPw} /></label>
+        <label className="block space-y-1"><span className={LABEL}>{t('reset.confirm')}</span><PasswordInput value={pw2} onChange={setPw2} /></label>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button className={`${PRIMARY} w-full`}>{t('reset.save')}</button>
       </form>
@@ -411,7 +445,7 @@ export function AcceptInvitePage() {
     <AuthShell title={t('invite.title', { company })} subtitle={t('invite.body', { email: user.email, role: user.role })}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <label className="block space-y-1"><span className={LABEL}>{t('signup.name')}</span><input className={FIELD} placeholder={user.name} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="block space-y-1"><span className={LABEL}>{t('signup.password')}</span><input type="password" className={FIELD} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+        <label className="block space-y-1"><span className={LABEL}>{t('signup.password')}</span><PasswordInput value={pw} onChange={setPw} /></label>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button className={`${PRIMARY} w-full`}>{t('invite.join')}</button>
       </form>

@@ -123,12 +123,12 @@ export function Funnel({ funnel, jobs }: {
         </div>
         {weakest && (
           <div className="border-l border-hairline pl-8 dark:border-white/10" data-testid="funnel-weakest">
-            <dt className="flex items-center gap-1 text-xs text-red-700 dark:text-red-300">
+            <dt className="flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
               <span aria-hidden="true" className="material-symbols-outlined text-[16px]">trending_down</span>
               {t('dashboard.funnelDrop')}
             </dt>
             <dd className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums text-red-700 dark:text-red-300">{weakest.pass}%</span>
+              <span className="text-2xl font-bold tabular-nums text-amber-800 dark:text-amber-300">{weakest.pass}%</span>
               <span className="truncate text-xs text-muted">
                 {label(weakest.stage)} → {label(after(weakest).stage)}
               </span>
@@ -166,7 +166,7 @@ export function Funnel({ funnel, jobs }: {
                   <span className="block truncate text-sm font-semibold text-slate-800 dark:text-gray-100">{label(s.stage)}</span>
                   {s.pass !== undefined && (
                     <span
-                      className={`block truncate text-2xs tabular-nums ${weak ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted'}`}
+                      className={`block truncate text-2xs tabular-nums ${weak ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-muted'}`}
                       title={t('dashboard.funnelStep', { pct: s.pass, from: label(s.stage), to: label(after(s).stage) })}
                     >
                       ↓ {t('dashboard.movedOn', { pct: s.pass })}
@@ -197,7 +197,7 @@ export function Funnel({ funnel, jobs }: {
                     {pct(s.reached, top)}% <span className="text-2xs font-normal text-muted">{t('dashboard.ofTop')}</span>
                   </span>
                   {next && (
-                    <span className={`block text-2xs ${weak ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted'}`}>
+                    <span className={`block text-2xs ${weak ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-muted'}`}>
                       {t('dashboard.dropped', { n: s.reached - next.reached })}
                     </span>
                   )}
@@ -217,7 +217,7 @@ export function Funnel({ funnel, jobs }: {
               <span className="shrink-0 tabular-nums">
                 <b className="text-slate-900 dark:text-white">{s.reached}</b>
                 {s.pass !== undefined && (
-                  <span className={`ml-2 text-xs ${s === weakest ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted'}`}>→ {s.pass}%</span>
+                  <span className={`ml-2 text-xs ${s === weakest ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-muted'}`}>→ {s.pass}%</span>
                 )}
               </span>
             </div>

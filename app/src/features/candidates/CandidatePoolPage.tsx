@@ -105,16 +105,18 @@ function FilterButton({ icon, label, wide, compact, open, on, onClick }: {
 
 type Option = { value: string; label: string };
 
-function FilterMenu({ icon, label, wide, compact, options, value, onChange, anyLabel, testId, highlight }: {
+/** `prefixed`: the button reads "Sort by: Newest", so the choice in force is always visible (the sort menu). */
+function FilterMenu({ icon, label, wide, compact, options, value, onChange, anyLabel, testId, highlight, prefixed }: {
   icon: string; label: string; wide?: boolean; compact?: boolean; options: Option[]; value: string; onChange: (v: string) => void;
-  anyLabel: string; testId?: string; highlight?: boolean;
+  anyLabel: string; testId?: string; highlight?: boolean; prefixed?: boolean;
 }) {
   const current = options.find((o) => o.value === value);
+  const shown = prefixed ? `${label}: ${current?.label ?? anyLabel}` : current?.label ?? label;
   return (
     <Popover
       trigger={({ open, toggle }) => (
         <div data-testid={testId}>
-          <FilterButton icon={icon} label={current?.label ?? label} wide={wide} compact={compact} open={open} on={highlight && !!current} onClick={toggle} />
+          <FilterButton icon={icon} label={shown} wide={wide} compact={compact} open={open} on={highlight && !!current} onClick={toggle} />
         </div>
       )}
     >
@@ -540,7 +542,7 @@ export function CandidatePoolPage() {
           // a single "Filters (n)" toggle and Add Candidate; the filters open below on demand.
           <div className="relative bg-white dark:bg-dark-surface border-b border-line dark:border-dark-raised px-4 md:px-8 py-3 z-20 shadow-soft">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-0 md:min-w-[230px] md:max-w-sm group">
+              <div className="relative flex-1 min-w-0 md:min-w-[260px] md:max-w-sm group">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted group-focus-within:text-primary transition-colors">
                   <span className="material-symbols-outlined text-[20px]">search</span>
                 </span>
@@ -572,7 +574,7 @@ export function CandidatePoolPage() {
                 className={`${filtersOpen ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center gap-2 md:contents`}
               >
               {/* Primary filters stay visible; the rest sit behind "More filters". */}
-              <div className="relative w-full sm:w-36 shrink-0 group">
+              <div className="relative w-full sm:w-40 shrink-0 group">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted material-symbols-outlined text-[18px] pointer-events-none group-focus-within:text-primary">category</span>
                 <input
                   data-testid="pool-filter-stack"
@@ -637,6 +639,7 @@ export function CandidatePoolPage() {
                     value={sort === 'newest' ? '' : sort}
                     onChange={(v) => write({ sort: (v || 'newest') as CandidateSort })}
                     anyLabel={t('candidates.sort.dateAdded')}
+                    prefixed
                   />
               </div>
               </div>
@@ -904,7 +907,10 @@ export function CandidatePoolPage() {
                               className={`text-sm ${fresh === 'stale' ? 'text-red-600 dark:text-red-400 font-semibold' : fresh === 'aging' ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-[#e6dddb]'}`}
                               title={fresh === 'fresh' ? undefined : t(`candidates.updated.${fresh}` as TKey)}
                             >
-                              {dayLabel(lastCvAt(c))}
+                              {/* Same day as "Added" and still fresh: a dash, not the same date twice in a row. */}
+                              {fresh === 'fresh' && localDay(lastCvAt(c)) === localDay(c.createdAt)
+                                ? <span className="text-stone-400" title={t('candidates.updated.same')}>—</span>
+                                : dayLabel(lastCvAt(c))}
                             </span>
                           </td>
                         )}

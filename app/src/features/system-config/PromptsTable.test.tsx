@@ -24,8 +24,8 @@ describe('PromptsTable: email templates', () => {
     expect(screen.queryByText('Interview Invitation')).toBeNull();
     expect(screen.queryByText(/Sent when/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Sửa mẫu email: Thư mời phỏng vấn' })).toBeInTheDocument();
-    // 10/3/2026 (day first), not the US 3/10/2026.
-    expect(screen.getAllByText(/10\/3\/2026/).length).toBeGreaterThan(0);
+    // 10/03/2026 (day first), not the US 3/10/2026.
+    expect(screen.getAllByText(/10\/03\/2026/).length).toBeGreaterThan(0);
   });
 
   it('keeps an edited description as typed, and English in the English UI', () => {

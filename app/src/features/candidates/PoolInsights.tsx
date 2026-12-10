@@ -7,6 +7,7 @@ import { dashboardMetrics, inPeriod, type Period } from '../../domain/metrics';
 import { poolQuality, type Gap } from '../../domain/poolQuality';
 import { useT, type TKey } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
+import { isFixtureMode } from '../../data/fixtureMockup';
 import { EnglishDonut, SeniorityBars, StackPie } from '../dashboard/charts';
 import { seniorityRows } from '../dashboard/DashboardPage';
 import { CAPTION, Panel, PeriodControl, TRACK } from '../dashboard/DashboardWidgets';
@@ -16,11 +17,14 @@ const RAMP = ['#ef5125', '#f47c5a', '#f8a68e', '#fbc9ba', '#94a3b8', '#cbd5e1'];
 const SECTION = 'ty-section text-lg font-bold text-slate-900 dark:text-white';
 const pct = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0);
 
-/** A ranked list of bars: name, bar scaled to the top value, figure. */
+/**
+ * A ranked list of bars: name, bar, figure. Percentages are drawn against 100% (27% fills about a quarter, not the
+ * whole track); counts against the top value, with the figure printed beside every bar.
+ */
 function Ranked({ rows, unit = '' }: { rows: { name: string; value: number }[]; unit?: string }) {
   const t = useT();
   if (!rows.length) return <p className={CAPTION}>{t('pool.insights.empty')}</p>;
-  const max = Math.max(1, ...rows.map((r) => r.value));
+  const max = unit === '%' && !isFixtureMode() ? 100 : Math.max(1, ...rows.map((r) => r.value));
   return (
     <ol className="space-y-3">
       {rows.map((r) => (
@@ -99,6 +103,8 @@ export function PoolInsightsPage() {
   const english = Object.entries(m.english)
     .sort((a, b) => b[1] - a[1])
     .map(([name, value], i) => ({ name, value, color: RAMP[i % RAMP.length] }));
+  // Profiles with no English level get their own grey slice, so the legend adds up to the pool size.
+  if (q.missing.english > 0 && english.length && !isFixtureMode()) english.push({ name: t('pool.insights.notRecorded'), value: q.missing.english, color: '#a8a29e' });
   const englishTotal = english.reduce((n, e) => n + e.value, 0);
   const field = (g: Gap & keyof typeof q.missing) => ({ g, label: t(`pool.insights.field.${g}` as TKey), name: t(`candidates.gap.${g}` as TKey), count: q.missing[g] });
   const fields = [field('email'), field('phone'), field('seniority'), field('english'), field('skills')];
@@ -139,7 +145,10 @@ export function PoolInsightsPage() {
               )}
             </Panel>
             <Panel title={t('pool.insights.seniority')}>
-              <div className="h-44"><SeniorityBars data={seniorityRows(m.seniority)} /></div>
+              {/* App: full level names with their counts (the column chart cut "Principal" to "Prin…"); the fixture keeps the mockup chart. */}
+              {isFixtureMode()
+                ? <div className="h-44"><SeniorityBars data={seniorityRows(m.seniority)} /></div>
+                : <Ranked rows={seniorityRows(m.seniority, false).map((r) => ({ name: r.name, value: r.count }))} />}
             </Panel>
             <Panel title={t('pool.insights.english')} caption={t('pool.insights.englishCaption')}>
               {englishTotal ? (

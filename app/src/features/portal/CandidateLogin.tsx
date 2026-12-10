@@ -80,14 +80,14 @@ export function CandidateLogin() {
   return (
     <div className="max-w-5xl mx-auto grid md:grid-cols-[1.05fr_1fr] rounded-3xl overflow-hidden bg-white ring-1 ring-stone-200 shadow-[0_24px_60px_-30px_rgb(12_10_9/0.35)]">
       {/* Brand panel */}
-      <aside className="order-last md:order-none relative overflow-hidden careers-dark text-white p-8 sm:p-10 flex flex-col">
+      <aside className="order-last md:order-none relative overflow-hidden careers-dark text-white p-8 sm:px-10 sm:py-8 flex flex-col">
         <div className="relative">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 ring-1 ring-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white/80">
             <span className="size-1.5 rounded-full bg-amber-400" />
             {t('portal.login.eyebrow')}
           </span>
           <h2 className="mt-5 text-2xl sm:text-3xl font-bold tracking-tight leading-tight max-w-sm">{t('portal.login.headline')}</h2>
-          <ul className="mt-8 space-y-4">
+          <ul className="mt-6 space-y-3">
             {PERKS.map((p) => (
               <li key={p.key} className="flex items-start gap-3">
                 <span className="size-9 shrink-0 grid place-items-center rounded-xl careers-gradient shadow-lg shadow-orange-900/30">
@@ -98,14 +98,14 @@ export function CandidateLogin() {
             ))}
           </ul>
         </div>
-        <p className="relative mt-10 md:mt-auto pt-8 flex items-center gap-2 text-xs text-white/50">
+        <p className="relative mt-8 md:mt-auto pt-6 flex items-center gap-2 text-xs text-white/75">
           <span className="material-symbols-outlined text-[16px]">lock</span>
           {t('portal.login.secure')}
         </p>
       </aside>
 
       {/* Form */}
-      <section className="p-8 sm:p-10 lg:p-12 flex flex-col justify-center">
+      <section className="p-8 sm:px-10 sm:py-8 lg:px-12 flex flex-col justify-center">
         <h1 className="text-2xl font-bold tracking-tight">{t('portal.login.title')}</h1>
         <p className="text-sm text-ink-muted mt-2 leading-relaxed">{t('portal.login.subtitle')}</p>
         {sent === null ? (
@@ -202,7 +202,8 @@ export function CandidateLogin() {
 
         {demo.length > 0 && sent === null && (
           <div className="mt-6">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">{t('portal.login.demo')}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">{t('portal.login.demo')}</p>
+            <p data-testid="demo-hint" className="mt-1 text-xs text-stone-600">{t('portal.login.demoHint')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {demo.map((u) => (
                 <button

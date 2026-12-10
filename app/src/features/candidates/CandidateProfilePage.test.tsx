@@ -196,7 +196,7 @@ describe('CandidateProfilePage', () => {
     fireEvent.blur(screen.getByLabelText('Current Role'));
     const c = useStore.getState().candidates[0];
     expect(c.updatedBy).toBe('u-admin');
-    expect((screen.getByTestId('candidate-detail-lastupdatedby-input') as HTMLInputElement).value).toMatch(/^Super Admin · [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+    expect((screen.getByTestId('candidate-detail-lastupdatedby-input') as HTMLInputElement).value).toMatch(/^Super Admin · \d{1,2} [A-Z][a-z]{2} \d{4}$/);
   });
 
   it('shows location, source, added date and years of experience', () => {

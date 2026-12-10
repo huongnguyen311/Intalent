@@ -32,7 +32,7 @@ export function showcaseRows(limits: UploadLimits, candidates: Candidate[]): Que
     })),
     { name: cvName(merged.name, 'docx'), size: size(5), status: 'done', progress: 100, outcome: 'merged', candidateId: merged.id },
     { ...dupFile, status: 'review', progress: 100, input, duplicateId: dup.id, duplicateName: dup.name, duplicateBy: findDuplicateMatch([dup], input)?.by },
-    { name: 'Tran_Van_Binh_CV_cu.pdf', size: size(7), status: 'skipped', progress: 100 },
+    { name: 'Tran_Van_Binh_CV_cu.pdf', size: size(7), status: 'skipped', progress: 100, duplicateName: 'Tran Van Binh' },
     { name: 'Portfolio_thiet_ke.png', size: 2 * MB, status: 'failed', progress: 0, reason: 'type' },
     { name: 'Nguyen_Hoai_Nam_CV_scan.pdf', size: Math.round(8.4 * MB), status: 'failed', progress: 0, reason: 'size' },
     { name: 'Scan_CV_hong.pdf', size: 96 * KB, status: 'failed', progress: 0, reason: 'parse' },

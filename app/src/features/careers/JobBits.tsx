@@ -4,13 +4,16 @@ import type { Job } from '../../domain/types';
 import { useT } from '../../i18n/i18n';
 
 export function MetaChips({ job }: { job: Job }) {
+  const t = useT('careers');
   return (
     <div className="flex gap-2 flex-wrap">
       {[job.location, job.level, job.employment, job.department].filter(Boolean).map((x) => (
         <span key={x} className="px-3 py-1 rounded-full bg-stone-100 ring-1 ring-stone-200/70 text-xs font-semibold text-stone-600">{x}</span>
       ))}
-      {job.showSalary && salaryRange(job) && (
+      {job.showSalary && salaryRange(job) ? (
         <span className="px-3 py-1 rounded-full bg-emerald-50 ring-1 ring-emerald-100 text-xs font-semibold text-emerald-700">{salaryRange(job)}</span>
+      ) : (
+        <span className="px-3 py-1 rounded-full bg-stone-100 ring-1 ring-stone-200/70 text-xs font-semibold text-stone-600">{t('careers.salary.negotiable')}</span>
       )}
     </div>
   );
