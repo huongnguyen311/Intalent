@@ -32,6 +32,15 @@ describe('LoginPage (app)', () => {
     expect(screen.queryByText('Enter your work email')).toBeNull();
   });
 
+  it('a real staff email with a wrong password does not sign in', () => {
+    at('/login');
+    fireEvent.change(screen.getByLabelText(/Email Address/), { target: { value: 'admin@company.demo' } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'any-random-password' } });
+    fireEvent.click(screen.getByRole('button', { name: /Log In/ }));
+    expect(screen.getByText('Wrong password. Try again or reset it.')).toBeInTheDocument();
+    expect(screen.queryByText('Total Candidates')).toBeNull();
+  });
+
   it('does not list demo accounts on the sign-in page', () => {
     at('/login');
     expect(screen.queryByText(/Demo accounts/)).not.toBeInTheDocument();
@@ -54,6 +63,8 @@ describe('LoginPage (app)', () => {
     if (!r.ok) throw new Error('setup');
     at('/login');
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'newrec@company.demo' } });
+    // No password of their own yet (invitation not accepted): the demo password opens the account.
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'demo1234' } });
     fireEvent.submit(screen.getByLabelText(/email/i).closest('form')!);
     expect(useStore.getState().users.find((u) => u.id === r.user.id)?.status).toBe('Active');
     expect(useStore.getState().ui.actingAs).toBe(r.user.id);

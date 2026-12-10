@@ -18,6 +18,7 @@ describe('Login and Dashboard screens', () => {
   it('login submit navigates to the dashboard', () => {
     at('/login');
     fireEvent.change(screen.getByLabelText(/Email Address/), { target: { value: 'admin@company.demo' } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'demo1234' } });
     fireEvent.click(screen.getByRole('button', { name: /Log In/ }));
     expect(screen.getByTestId('dashboard-recruitment')).toBeInTheDocument();
   });

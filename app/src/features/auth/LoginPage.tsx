@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { activeWorkspaceId, DEFAULT_WS, enterWorkspace, setPendingLogin, takePendingLogin } from '../../store/platform';
-import { findAccounts, passwordMatches } from './accounts';
+import { DEMO_PASSWORD, findAccounts, passwordMatches } from './accounts';
 import { normalizeEmail } from '../../domain/normalize';
 import { homeFor } from '../../domain/permissions';
 import { CURRENT_USER_ID } from '../../domain/users';
@@ -11,13 +11,12 @@ import { signInAs } from '../../store/session';
 import { useStore } from '../../store/store';
 
 const DEMO_EMAIL = 'admin@company.demo';
-const DEMO_PASSWORD = 'demo1234';
 
 const INPUT =
   'w-full h-12 px-4 pr-11 rounded-lg bg-background-light border-none ring-1 transition-all duration-200 outline-none text-sm ring-gray-200 focus:ring-2 focus:ring-primary';
 
 /**
- * Demo login, no password check: a staff email signs in as that user (so each role can be tried); a candidate
+ * Demo login: a staff email plus its password (the demo password for seeded accounts) signs in as that user (so each role can be tried); a candidate
  * account is sent to the careers sign-in; an unknown email gets an error. Google sign-in opens the demo Super Admin.
  */
 export function LoginPage() {

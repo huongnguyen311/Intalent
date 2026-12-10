@@ -29,8 +29,15 @@ export function findAccounts(email: string): Account[] {
 }
 
 /** Seed users have no password (any is accepted); everyone else must match. */
+/** Shared password of the seeded demo accounts (they have no password of their own). */
+export const DEMO_PASSWORD = 'demo1234';
+
+/**
+ * A user who set a password (sign-up, invitation, reset) must type it; a seeded demo account must type the demo
+ * password. No account opens with just any password.
+ */
 export const passwordMatches = (user: Pick<User, 'passwordHash'>, password: string): boolean =>
-  !user.passwordHash || user.passwordHash === demoHash(password);
+  user.passwordHash ? user.passwordHash === demoHash(password) : password === DEMO_PASSWORD;
 
 const origin = () => (typeof window === 'undefined' ? '' : window.location.origin);
 
