@@ -23,10 +23,11 @@ describe('Login and Dashboard screens', () => {
     expect(screen.getByTestId('dashboard-recruitment')).toBeInTheDocument();
   });
 
-  it('google sign-in navigates to the dashboard', () => {
+  it('google sign-in does not open an account (no real Google sign-in in the demo)', () => {
     at('/login');
     fireEvent.click(screen.getByRole('button', { name: /Sign in with Google/ }));
-    expect(screen.getByTestId('dashboard-recruitment')).toBeInTheDocument();
+    expect(screen.getByText(/Google sign-in is not set up in this demo/)).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-recruitment')).toBeNull();
   });
 
   it('dashboard defaults to All time and filters by a date-range dropdown with a custom range', () => {

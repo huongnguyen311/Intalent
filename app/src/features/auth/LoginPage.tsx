@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { activeWorkspaceId, DEFAULT_WS, enterWorkspace, setPendingLogin, takePendingLogin } from '../../store/platform';
+import { activeWorkspaceId, enterWorkspace, setPendingLogin, takePendingLogin } from '../../store/platform';
 import { DEMO_PASSWORD, findAccounts, passwordMatches } from './accounts';
 import { normalizeEmail } from '../../domain/normalize';
 import { homeFor } from '../../domain/permissions';
@@ -17,7 +17,7 @@ const INPUT =
 
 /**
  * Demo login: a staff email plus its password (the demo password for seeded accounts) signs in as that user (so each role can be tried); a candidate
- * account is sent to the careers sign-in; an unknown email gets an error. Google sign-in opens the demo Super Admin.
+ * account is sent to the careers sign-in; an unknown email gets an error. Google sign-in is not set up in the demo (it says so).
  */
 export function LoginPage() {
   const navigate = useNavigate();
@@ -102,9 +102,11 @@ export function LoginPage() {
     }
     enter(email);
   };
+  // No real Google OAuth in this demo, so the button can't tell who is signing in: it says so instead of opening
+  // the Super Admin account for anyone. The mockup fixture keeps its old one-click behaviour for the pixel diff.
   const google = () => {
-    if (showNew && activeWorkspaceId() !== DEFAULT_WS) {
-      setLoginError('Google sign-in is not set up for this workspace. Use your email and password.');
+    if (showNew) {
+      setLoginError('Google sign-in is not set up in this demo. Use your email and password.');
       return;
     }
     signInAs(undefined);
