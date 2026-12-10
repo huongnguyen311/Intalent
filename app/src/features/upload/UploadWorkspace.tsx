@@ -358,7 +358,7 @@ function ResultBanner({ result, onDismiss, candidateIds = [], pending = 0, batch
           </button>
         )}
         {created + merged > 0 && (
-          <Link to={batchId ? `/candidates?batch=${encodeURIComponent(batchId)}` : '/candidates'} className={`${BTN} h-8 bg-ink dark:bg-white text-white dark:text-ink hover:opacity-90`}>
+          <Link to={batchId ? `/candidates?batch=${encodeURIComponent(batchId)}` : '/candidates'} className={`${BTN} h-8 bg-ink dark:bg-white text-white dark:text-gray-900 hover:opacity-90`}>
             <span className="material-symbols-outlined text-[16px]">groups</span>
             {t('upload.result.openPool')}
           </Link>

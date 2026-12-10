@@ -1,4 +1,6 @@
 import { Toaster as SonnerToaster, toast as sonnerToast } from 'sonner';
+import { isFixtureMode } from '../data/fixtureMockup';
+import { useTheme } from './ThemeToggle';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -14,5 +16,6 @@ export function toastUndo(message: string, undoLabel: string, onUndo: () => void
 }
 
 export function Toaster() {
-  return <SonnerToaster />;
+  const theme = useTheme();
+  return <SonnerToaster theme={theme === 'dark' && !isFixtureMode() ? 'dark' : 'light'} />;
 }

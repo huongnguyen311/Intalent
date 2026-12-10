@@ -13,7 +13,7 @@ import { seniorityRows } from '../dashboard/DashboardPage';
 import { CAPTION, Panel, PeriodControl, TRACK } from '../dashboard/DashboardWidgets';
 
 /** Brand primary and its tints: the overview stays in one hue, like the app Dashboard. */
-const RAMP = ['#ef5125', '#f47c5a', '#f8a68e', '#fbc9ba', '#94a3b8', '#cbd5e1'];
+const RAMP = ['#ef5023', '#f47a50', '#f9a07d', '#fdc2a9', '#a3a3a3', '#d4d4d4'];
 const SECTION = 'ty-section text-lg font-bold text-slate-900 dark:text-white';
 const pct = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0);
 

@@ -1,3 +1,4 @@
+import { isFixtureMode } from '../../data/fixtureMockup';
 import { jobsInScope, seesAllJobs } from '../../domain/permissions';
 import { useMe } from '../../store/session';
 import { useMemo, useState } from 'react';
@@ -23,7 +24,10 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: 'all', label: 'All' },
 ];
 
-const STACK_COLORS = ['#3b82f6', '#8b5cf6', '#fbbf24', '#10b981', '#f97316', '#ef4444'];
+// App: info blue, graphite, warning, success, brand, error (no purple); the fixture keeps the mockup hues.
+const STACK_COLORS = isFixtureMode()
+  ? ['#3b82f6', '#8b5cf6', '#fbbf24', '#10b981', '#f97316', '#ef4444']
+  : ['#4776a8', '#525252', '#b7791f', '#16845d', '#ef5023', '#d94343'];
 const BAR_TONES = [
   { bar: 'bg-blue-500', icon: 'bg-blue-50 text-blue-500' },
   { bar: 'bg-violet-500', icon: 'bg-violet-50 text-violet-500' },

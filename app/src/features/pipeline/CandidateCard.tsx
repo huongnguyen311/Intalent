@@ -301,7 +301,7 @@ export function CandidateCard({ app, candidate, job, showJob, onOpen, onMove, se
             checked={selected}
             onChange={(e) => onSelect(e.target.checked)}
             aria-label={t('pipeline.bulk.select', { name: candidate?.name ?? app.candidateId })}
-            className="size-3.5 rounded border-[#d6cdcb] text-primary focus:ring-primary cursor-pointer"
+            className="size-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
           />
         </span>
       )}

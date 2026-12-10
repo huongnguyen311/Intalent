@@ -65,7 +65,7 @@ export function PipelineHeader({ job, switchable, onSwitch, query, onQuery, view
             onChange={(e) => onQuery({ ...query, text: e.target.value })}
             placeholder={t('pipeline.search')}
             aria-label={t('pipeline.search')}
-            className="flex-1 min-w-0 bg-transparent border-0 p-0 text-sm focus:outline-none focus:ring-0 placeholder:text-[#b3a29d]"
+            className="flex-1 min-w-0 bg-transparent border-0 p-0 text-sm focus:outline-none focus:ring-0 placeholder:text-placeholder"
           />
         </div>
       )}

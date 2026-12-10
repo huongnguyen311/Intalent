@@ -3,8 +3,14 @@
 // Colours come from CSS variables (src/styles/tokens.css) so the app can use the reviewed design tokens while
 // `?fixture=mockup` (html[data-fixture]) keeps the exact production values for the pixel diff.
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
-const scale = (prefix) =>
-  Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((n) => [n, v(`${prefix}-${n}`)]));
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const scale = (prefix) => Object.fromEntries(STEPS.map((n) => [n, v(`${prefix}-${n}`)]));
+// Families only the app remaps (tokens.css, html:not([data-fixture])): when the variable is absent (fixture mode)
+// the Tailwind default hue is used, so the mockup pixels stay exact.
+const tw = require('tailwindcss/colors');
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+const remapped = (name) =>
+  Object.fromEntries(STEPS.map((n) => [n, `rgb(var(--c-${name}-${n}, ${channels(tw[name][n])}) / <alpha-value>)`]));
 
 module.exports = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -25,6 +31,15 @@ module.exports = {
         red: scale('c-red'),
         green: scale('c-green'),
         amber: scale('c-amber'),
+        // No purple / indigo / cool blue in the app: info blue, graphite, and the semantic hues (tokens.css).
+        blue: remapped('blue'),
+        sky: remapped('sky'),
+        indigo: remapped('indigo'),
+        violet: remapped('violet'),
+        teal: remapped('teal'),
+        yellow: remapped('yellow'),
+        stone: remapped('stone'),
+        pink: remapped('pink'),
         canvas: v('c-canvas'),
         hairline: v('c-hairline'),
         // Semantic text / line colours (tokens.css). Prefer these over raw hexes.
@@ -40,9 +55,12 @@ module.exports = {
         muted: v('c-muted'),
         // Sidebar section labels: readable on the dark sidebar in the app.
         'sidebar-label': v('c-sidebar-label'),
-        'sidebar-dark': '#141414',
-        'border-dark': '#2e2e2e',
-        'background-light': '#f8f6f6',
+        // Text on the dark sidebar, and input placeholders.
+        'on-dark': v('c-on-dark'),
+        placeholder: v('c-placeholder'),
+        'sidebar-dark': v('c-sidebar'),
+        'border-dark': v('c-border-dark'),
+        'background-light': v('c-bg-light'),
       },
       fontSize: {
         // Smallest size in the app (badges, uppercase labels): 11px; fixture keeps the mockup's 10px.

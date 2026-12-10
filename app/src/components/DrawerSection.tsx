@@ -27,7 +27,7 @@ const TILE = {
 export function DrawerSection({ icon, title, count, hint, action, tone = 'neutral', children }: Props) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="-mx-6 px-6 py-5 border-t-[10px] border-[#efeaea] dark:border-[#0e0b0b] first:border-t-0 first:pt-0">
+    <section aria-labelledby={id} className="-mx-6 px-6 py-5 border-t-[10px] border-gray-100 dark:border-black first:border-t-0 first:pt-0">
       <div className="flex items-start gap-2.5 mb-4">
         <span aria-hidden="true" className={`mt-px size-7 shrink-0 rounded-lg grid place-items-center ${TILE[tone]}`}>
           <span className="material-symbols-outlined text-[18px]">{icon}</span>

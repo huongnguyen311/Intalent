@@ -3,6 +3,7 @@ import { isFixtureMode } from '../data/fixtureMockup';
 import { TodoBell } from '../features/todo/TodoList';
 import { BackButton } from './BackButton';
 import { useLang } from '../i18n/i18n';
+import { ThemeToggle } from './ThemeToggle';
 
 export type Back = { label: string; onClick: () => void };
 type Props = { title: string; subtitle?: string; actions?: ReactNode; back?: Back };
@@ -26,6 +27,7 @@ export function Header({ title, subtitle: rawSubtitle, actions, back }: Props) {
       <div className="flex items-center gap-3">
         {actions}
         {/* The static mockup has no bell; the app shows the to-do count on every page. */}
+        {!isFixtureMode() && <ThemeToggle />}
         {!isFixtureMode() && <LangToggle />}
         {!isFixtureMode() && <TodoBell />}
       </div>

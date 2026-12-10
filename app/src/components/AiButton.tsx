@@ -8,7 +8,7 @@ export function AiButton({ search = '', bottom }: { search?: string; /** App mod
   const showNew = useShowNew();
   const t = useT();
   const surface = showNew
-    ? 'bg-sidebar-dark hover:bg-[#2a2423] ring-1 ring-white/10'
+    ? 'bg-sidebar-dark hover:bg-gray-800 ring-1 ring-white/10'
     : 'bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500';
   const sparkle = showNew ? 'text-brand-light fill-brand-light' : 'text-yellow-300 fill-yellow-300';
   // App mode: a smaller 40px button (the 48px mockup one covered row actions and chips at the right edge).

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useApplyTheme } from './ThemeToggle';
 import { useLocation } from 'react-router-dom';
 import { isFixtureMode } from '../data/fixtureMockup';
 import { useAiQueue } from '../features/pipeline/useAiQueue';
@@ -39,6 +40,7 @@ function useHeight(el: HTMLElement | null): number {
 
 export function AppLayout({ title, subtitle, actions, back, bare, footer, children }: Props) {
   useAiQueue();
+  useApplyTheme();
   const t = useT();
   const { pathname } = useLocation();
   const fixture = isFixtureMode();

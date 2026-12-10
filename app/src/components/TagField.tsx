@@ -78,7 +78,7 @@ export function TagField({ id, label, required, placeholder, values, onChange, o
         onFocus={() => setOpen(true)}
         onBlur={() => { setOpen(false); addValue(draft); }}
         onKeyDown={onKey}
-        className="flex-1 min-w-0 bg-transparent border-0 px-1 py-1 text-sm focus:ring-0 focus:outline-none text-ink dark:text-white placeholder-[#b5a7a3]" />
+        className="flex-1 min-w-0 bg-transparent border-0 px-1 py-1 text-sm focus:ring-0 focus:outline-none text-ink dark:text-white placeholder-placeholder" />
       <button type="button" aria-label={`${t('jds.page.add')} ${label}`} onMouseDown={(e) => e.preventDefault()} onClick={() => addValue(draft)} disabled={!draft.trim()}
         className="size-7 shrink-0 inline-flex items-center justify-center rounded-full text-primary hover:bg-primary/10 disabled:text-gray-300 disabled:hover:bg-transparent">
         <span aria-hidden="true" className="material-symbols-outlined text-[20px]">add</span>
@@ -120,7 +120,7 @@ export function TagField({ id, label, required, placeholder, values, onChange, o
               <span key={v} className={`inline-flex items-center gap-0.5 ${onStar ? 'pl-1' : 'pl-2.5'} pr-1 py-0.5 rounded-md bg-gray-100 dark:bg-white/10 text-xs font-semibold text-ink dark:text-gray-200 border ${starred?.includes(v) ? 'border-orange-300 bg-orange-50 dark:bg-orange-500/15' : 'border-transparent'}`}>
                 {onStar && (
                   <button type="button" aria-pressed={starred?.includes(v) ?? false} aria-label={t('jds.page.critical', { value: v })} onClick={() => onStar(v)}
-                    className={`size-5 inline-flex items-center justify-center rounded hover:bg-orange-100 dark:hover:bg-orange-500/30 ${starred?.includes(v) ? 'text-orange-500' : 'text-[#c9b8b3]'}`}>
+                    className={`size-5 inline-flex items-center justify-center rounded hover:bg-orange-100 dark:hover:bg-orange-500/30 ${starred?.includes(v) ? 'text-orange-500' : 'text-placeholder'}`}>
                     <span aria-hidden="true" className="material-symbols-outlined text-[16px]" style={starred?.includes(v) ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
                   </button>
                 )}

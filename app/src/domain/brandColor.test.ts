@@ -10,8 +10,8 @@ describe('brand colour helpers', () => {
     expect(isValidHex('#12345')).toBe(false);
   });
 
-  it('the default brand colour is the careers primary (tokens.css 208 63 23) with white text at 4.5:1+', () => {
-    expect(hexToRgb(DEFAULT_BRAND_COLOR)!.join(' ')).toBe('208 63 23');
+  it('the default brand colour is the careers primary (tokens.css 213 65 23) with white text at 4.5:1+', () => {
+    expect(hexToRgb(DEFAULT_BRAND_COLOR)!.join(' ')).toBe('213 65 23');
     expect(brandReport(DEFAULT_BRAND_COLOR)).toMatchObject({ textOn: 'light' });
     expect(brandReport(DEFAULT_BRAND_COLOR)!.buttonText).toBeGreaterThanOrEqual(4.5);
   });

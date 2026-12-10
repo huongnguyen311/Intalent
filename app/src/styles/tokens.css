@@ -4,26 +4,29 @@
  * `?fixture=mockup` pixel diff against the static mockup is unchanged.
  */
 :root {
-  /* Brand: #d03f17 keeps white text at 4.8:1 (the old #ef5125 was 3.6:1, below WCAG AA). */
-  --c-primary: 208 63 23;
-  --c-primary-hover: 179 54 15;
-  --c-brand-accent: 208 63 23;
-  --c-brand-strong: 179 54 15;
-  --c-brand-vivid: 208 63 23;
-  --c-brand-light: 232 112 75;
+  /* Brand (Dec 2026 colour system). #EF5023 is the brand orange: logo, active bars, focus rings, tints, icons.
+     Filled buttons and orange text use #D54117 (white text 4.6:1, AA); #EF5023 itself is 3.6:1. */
+  --c-primary: 213 65 23;
+  --c-primary-hover: 189 57 19;
+  --c-brand-accent: 239 80 35;
+  --c-brand-strong: 213 65 23;
+  --c-brand-vivid: 239 80 35;
+  --c-brand-light: 244 132 99;
+  /* Brand-coloured text on a brand tint (chips): #B33A14 on #FFF0EA is 5.3:1. */
+  --c-primary-ink: 179 58 20;
 
-  /* One warm neutral family (matches #896a61 / #e6dddb / #181211 used across the app). */
-  --c-gray-50: 250 248 247;
-  --c-gray-100: 244 241 240;
-  --c-gray-200: 230 221 219;
-  --c-gray-300: 210 198 195;
-  --c-gray-400: 163 144 138;
-  --c-gray-500: 125 101 94;
-  --c-gray-600: 95 74 68;
-  --c-gray-700: 70 55 51;
-  --c-gray-800: 42 36 35;
-  --c-gray-900: 24 18 17;
-  --c-gray-950: 15 11 10;
+  /* One true-neutral family (no warm or cool cast): #F7F7F7 canvas, #EAEAEA borders, #737373 secondary, #171717 text. */
+  --c-gray-50: 250 250 250;
+  --c-gray-100: 245 245 245;
+  --c-gray-200: 234 234 234;
+  --c-gray-300: 212 212 212;
+  --c-gray-400: 163 163 163;
+  --c-gray-500: 115 115 115;
+  --c-gray-600: 82 82 82;
+  --c-gray-700: 64 64 64;
+  --c-gray-800: 38 38 38;
+  --c-gray-900: 23 23 23;
+  --c-gray-950: 10 10 10;
 
   --c-slate-50: var(--c-gray-50);
   --c-slate-100: var(--c-gray-100);
@@ -37,52 +40,44 @@
   --c-slate-900: var(--c-gray-900);
   --c-slate-950: var(--c-gray-950);
 
-  /* Orange tints follow the brand hue instead of Tailwind's yellower orange. */
-  --c-orange-50: 253 242 238;
-  --c-orange-100: 251 226 216;
-  --c-orange-200: 246 195 177;
-  --c-orange-300: 240 157 128;
-  --c-orange-400: 232 112 75;
-  --c-orange-500: 226 83 43;
-  --c-orange-600: 208 63 23;
-  --c-orange-700: 179 54 15;
-  --c-orange-800: 143 44 16;
-  --c-orange-900: 116 39 18;
+  /* Orange built around #EF5023 (500); 600 = button fill, 700 = text on tints, 50 = #FFF0EA. */
+  --c-orange-50: 255 240 234;
+  --c-orange-100: 255 224 211;
+  --c-orange-200: 253 194 169;
+  --c-orange-300: 249 160 125;
+  --c-orange-400: 244 122 80;
+  --c-orange-500: 239 80 35;
+  --c-orange-600: 213 65 23;
+  --c-orange-700: 179 58 20;
+  --c-orange-800: 143 46 16;
+  --c-orange-900: 116 39 15;
   --c-orange-950: 63 18 7;
 
-  /* Emerald text shades one step darker so green status text passes 4.5:1 on its tinted pill. */
-  --c-emerald-50: 236 253 245;
-  --c-emerald-100: 209 250 229;
-  --c-emerald-200: 167 243 208;
-  --c-emerald-300: 110 231 183;
-  --c-emerald-400: 52 211 153;
-  --c-emerald-500: 16 185 129;
-  --c-emerald-600: 4 120 87;
-  --c-emerald-700: 6 95 70;
-  --c-emerald-800: 6 78 59;
-  --c-emerald-900: 2 44 34;
-  --c-emerald-950: 2 30 23;
+  /* Success #16845D (600, 4.7:1 on white). */
+  --c-emerald-50: 237 248 243;
+  --c-emerald-100: 211 239 227;
+  --c-emerald-200: 168 222 198;
+  --c-emerald-300: 111 198 162;
+  --c-emerald-400: 52 166 123;
+  --c-emerald-500: 30 147 104;
+  --c-emerald-600: 22 132 93;
+  --c-emerald-700: 19 117 82;
+  --c-emerald-800: 15 92 64;
+  --c-emerald-900: 11 67 48;
+  --c-emerald-950: 6 42 30;
 
-  --c-muted: 125 101 94;
-  --c-sidebar-label: 168 146 140;
-  --fs-2xs: 11px;
-
-  /* Logo orange (#ec4b1d) for graphics/fills; text and buttons stay on the darker --c-primary. */
-  --c-orange-500: 236 75 29;
-  /* Brand-coloured text on a brand tint (chips): primary on primary/10 is only 4.1:1, this is 5.6:1. */
-  --c-primary-ink: 179 54 15;
-  /* Errors/destructive use a crimson (rose) hue so they never read as the orange-red brand. */
-  --c-red-50: 255 241 242;
-  --c-red-100: 255 228 230;
-  --c-red-200: 254 205 211;
-  --c-red-300: 253 164 175;
-  --c-red-400: 251 113 133;
-  --c-red-500: 208 22 64;
-  --c-red-600: 190 18 60;
-  --c-red-700: 159 18 57;
-  --c-red-800: 136 19 55;
-  --c-red-900: 110 15 45;
-  --c-red-950: 76 5 25;
+  /* Error #D94343 (500); 600/700 darker so red text passes 4.5:1 on white and on red-50. */
+  --c-red-50: 253 240 240;
+  --c-red-100: 251 222 222;
+  --c-red-200: 246 189 189;
+  --c-red-300: 238 148 148;
+  --c-red-400: 229 103 103;
+  --c-red-500: 217 67 67;
+  --c-red-600: 197 51 51;
+  --c-red-700: 168 44 44;
+  --c-red-800: 138 36 36;
+  --c-red-900: 110 29 29;
+  --c-red-950: 63 14 14;
   /* One success green: Tailwind green-* resolves to the emerald family. */
   --c-green-50: var(--c-emerald-50);
   --c-green-100: var(--c-emerald-100);
@@ -95,32 +90,145 @@
   --c-green-800: var(--c-emerald-800);
   --c-green-900: var(--c-emerald-900);
   --c-green-950: var(--c-emerald-950);
-  /* amber-600/700 one step darker so warning text passes 4.5:1 on amber-50. */
-  --c-amber-50: 255 251 235;
-  --c-amber-100: 254 243 199;
-  --c-amber-200: 253 230 138;
-  --c-amber-300: 252 211 77;
-  --c-amber-400: 251 191 36;
-  --c-amber-500: 245 158 11;
-  --c-amber-600: 180 83 9;
-  --c-amber-700: 146 64 14;
-  --c-amber-800: 120 53 15;
-  --c-amber-900: 99 43 12;
-  --c-amber-950: 69 26 3;
-  /* Warm page canvas / hairline instead of the cool #f9fafb / #f0f0f0. */
-  --c-canvas: 248 246 246;
-  --c-hairline: 240 235 234;
+  /* Warning #B7791F (500, fills and icons); 600/700 for text (4.9:1 / 5.6:1). */
+  --c-amber-50: 253 246 234;
+  --c-amber-100: 250 234 204;
+  --c-amber-200: 243 212 154;
+  --c-amber-300: 232 184 101;
+  --c-amber-400: 212 154 58;
+  --c-amber-500: 183 121 31;
+  --c-amber-600: 154 101 22;
+  --c-amber-700: 143 94 20;
+  --c-amber-800: 110 72 16;
+  --c-amber-900: 85 56 12;
+  --c-amber-950: 53 35 6;
 
-  /* Semantic text/line tokens: replace the raw #181211 / #896a61 / #e6dddb hexes used across screens. */
-  --c-ink: 24 18 17;
-  /* Secondary text: 5.4:1 on white (the old #896a61 was 4.9:1, 4.5:1 on the canvas). */
-  --c-ink-muted: 125 101 94;
-  --c-line: 230 221 219;
-  /* Dark mode: one warm surface ladder instead of #1e1e1e / #251f1e / #221410 / #121212 mixed per screen. */
-  --c-dark-canvas: 24 19 18;
-  --c-dark-surface: 37 31 30;
-  --c-dark-raised: 42 36 35;
-  --c-dark-line: 58 52 51;
+  --c-muted: 107 107 107;
+  --c-sidebar-label: 140 140 140;
+  --fs-2xs: 11px;
+
+  --c-canvas: 247 247 247;
+  --c-hairline: 240 240 240;
+  --c-bg-light: 247 247 247;
+  --c-sidebar: 23 23 23;
+  --c-border-dark: 46 46 46;
+  --c-on-dark: 229 229 229;
+  --c-placeholder: 163 163 163;
+
+  /* Semantic text/line tokens. */
+  --c-ink: 23 23 23;
+  /* Secondary text: #6B6B6B is 5.3:1 on white, 5.0:1 on the canvas (#737373 drops to 4.4:1 there). */
+  --c-ink-muted: 107 107 107;
+  --c-line: 234 234 234;
+  /* Dark surface ladder: #111111 page < #1C1C1C cards < #242424 raised (inputs, hover) ; #333333 borders. */
+  --c-dark-canvas: 17 17 17;
+  --c-dark-surface: 28 28 28;
+  --c-dark-raised: 36 36 36;
+  --c-dark-line: 51 51 51;
+}
+
+/*
+ * Families Tailwind would otherwise render in its default hues. Defined for the app only: in fixture mode the
+ * variables are absent and tailwind.config.cjs falls back to the Tailwind defaults the mockup was drawn with.
+ *   blue / sky / indigo -> info #4776A8      violet -> graphite (AI, secondary series: no purple)
+ *   teal -> success                            yellow -> warning     stone -> neutral     pink -> error
+ */
+html:not([data-fixture]) {
+  --c-blue-50: 238 243 249;
+  --c-blue-100: 216 228 241;
+  --c-blue-200: 179 201 226;
+  --c-blue-300: 137 170 207;
+  --c-blue-400: 102 144 189;
+  --c-blue-500: 71 118 168;
+  --c-blue-600: 63 108 156;
+  --c-blue-700: 53 91 132;
+  --c-blue-800: 43 74 107;
+  --c-blue-900: 34 58 84;
+  --c-blue-950: 20 35 51;
+
+  --c-violet-50: 245 245 245;
+  --c-violet-100: 235 235 235;
+  --c-violet-200: 214 214 214;
+  --c-violet-300: 184 184 184;
+  --c-violet-400: 128 128 128;
+  --c-violet-500: 82 82 82;
+  --c-violet-600: 64 64 64;
+  --c-violet-700: 46 46 46;
+  --c-violet-800: 36 36 36;
+  --c-violet-900: 23 23 23;
+  --c-violet-950: 10 10 10;
+
+  --c-sky-50: var(--c-blue-50);
+  --c-sky-100: var(--c-blue-100);
+  --c-sky-200: var(--c-blue-200);
+  --c-sky-300: var(--c-blue-300);
+  --c-sky-400: var(--c-blue-400);
+  --c-sky-500: var(--c-blue-500);
+  --c-sky-600: var(--c-blue-600);
+  --c-sky-700: var(--c-blue-700);
+  --c-sky-800: var(--c-blue-800);
+  --c-sky-900: var(--c-blue-900);
+  --c-sky-950: var(--c-blue-950);
+
+  --c-indigo-50: var(--c-blue-50);
+  --c-indigo-100: var(--c-blue-100);
+  --c-indigo-200: var(--c-blue-200);
+  --c-indigo-300: var(--c-blue-300);
+  --c-indigo-400: var(--c-blue-400);
+  --c-indigo-500: var(--c-blue-500);
+  --c-indigo-600: var(--c-blue-600);
+  --c-indigo-700: var(--c-blue-700);
+  --c-indigo-800: var(--c-blue-800);
+  --c-indigo-900: var(--c-blue-900);
+  --c-indigo-950: var(--c-blue-950);
+
+  --c-teal-50: var(--c-emerald-50);
+  --c-teal-100: var(--c-emerald-100);
+  --c-teal-200: var(--c-emerald-200);
+  --c-teal-300: var(--c-emerald-300);
+  --c-teal-400: var(--c-emerald-400);
+  --c-teal-500: var(--c-emerald-500);
+  --c-teal-600: var(--c-emerald-600);
+  --c-teal-700: var(--c-emerald-700);
+  --c-teal-800: var(--c-emerald-800);
+  --c-teal-900: var(--c-emerald-900);
+  --c-teal-950: var(--c-emerald-950);
+
+  --c-yellow-50: var(--c-amber-50);
+  --c-yellow-100: var(--c-amber-100);
+  --c-yellow-200: var(--c-amber-200);
+  --c-yellow-300: var(--c-amber-300);
+  --c-yellow-400: var(--c-amber-400);
+  --c-yellow-500: var(--c-amber-500);
+  --c-yellow-600: var(--c-amber-600);
+  --c-yellow-700: var(--c-amber-700);
+  --c-yellow-800: var(--c-amber-800);
+  --c-yellow-900: var(--c-amber-900);
+  --c-yellow-950: var(--c-amber-950);
+
+  --c-stone-50: var(--c-gray-50);
+  --c-stone-100: var(--c-gray-100);
+  --c-stone-200: var(--c-gray-200);
+  --c-stone-300: var(--c-gray-300);
+  --c-stone-400: var(--c-gray-400);
+  --c-stone-500: var(--c-gray-500);
+  --c-stone-600: var(--c-gray-600);
+  --c-stone-700: var(--c-gray-700);
+  --c-stone-800: var(--c-gray-800);
+  --c-stone-900: var(--c-gray-900);
+  --c-stone-950: var(--c-gray-950);
+
+  --c-pink-50: var(--c-red-50);
+  --c-pink-100: var(--c-red-100);
+  --c-pink-200: var(--c-red-200);
+  --c-pink-300: var(--c-red-300);
+  --c-pink-400: var(--c-red-400);
+  --c-pink-500: var(--c-red-500);
+  --c-pink-600: var(--c-red-600);
+  --c-pink-700: var(--c-red-700);
+  --c-pink-800: var(--c-red-800);
+  --c-pink-900: var(--c-red-900);
+  --c-pink-950: var(--c-red-950);
 }
 
 html[data-fixture] {
@@ -167,6 +275,12 @@ html[data-fixture] {
   --c-orange-900: 124 45 18;
   --c-orange-950: 67 20 7;
 
+  --c-emerald-50: 236 253 245;
+  --c-emerald-100: 209 250 229;
+  --c-emerald-200: 167 243 208;
+  --c-emerald-300: 110 231 183;
+  --c-emerald-400: 52 211 153;
+  --c-emerald-500: 16 185 129;
   --c-emerald-600: 5 150 105;
   --c-emerald-700: 4 120 87;
   --c-emerald-800: 6 95 70;
@@ -217,4 +331,13 @@ html[data-fixture] {
   --c-ink: 24 18 17;
   --c-ink-muted: 137 106 97;
   --c-line: 230 221 219;
+  --c-bg-light: 248 246 246;
+  --c-sidebar: 20 20 20;
+  --c-on-dark: 230 221 219;
+  --c-placeholder: 181 167 163;
+  --c-border-dark: 46 46 46;
+  --c-dark-canvas: 24 19 18;
+  --c-dark-surface: 37 31 30;
+  --c-dark-raised: 42 36 35;
+  --c-dark-line: 58 52 51;
 }

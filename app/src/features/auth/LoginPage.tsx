@@ -262,7 +262,7 @@ export function LoginPage() {
         </div>
         {showNew ? (
           // Same warm office photo as the careers site, so the first screen looks like the same product as the last.
-          <div className="hidden lg:block lg:w-1/2 bg-[#fbf8f5] relative">
+          <div className="hidden lg:block lg:w-1/2 bg-background-light relative">
             <img
               src="/assets/images/careers-hero.jpg"
               alt="The InApps team working together in the office"

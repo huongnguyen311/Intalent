@@ -34,8 +34,8 @@ export interface CareersBranding {
   subtitle: LangText;
 }
 
-/** --c-primary in tokens.css (208 63 23): the colour careers buttons use today. */
-export const DEFAULT_BRAND_COLOR = '#d03f17';
+/** --c-primary in tokens.css (213 65 23): the AA button shade of the #EF5023 brand orange. */
+export const DEFAULT_BRAND_COLOR = '#d54117';
 export const DEFAULT_CAREERS_BANNER = '/assets/images/careers-hero.jpg';
 export const LOGO_MAX_BYTES = 300 * 1024;
 export const BANNER_MAX_BYTES = 1.5 * 1024 * 1024;

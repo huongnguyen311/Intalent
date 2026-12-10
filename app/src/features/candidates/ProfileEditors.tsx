@@ -36,7 +36,7 @@ export function ChipsField({ label, values, editing, onChange, chipClass, emptyT
   };
   return (
     <div>
-      {label && <label className="block text-sm font-medium text-ink dark:text-[#e6dddb] mb-2">{label}</label>}
+      {label && <label className="block text-sm font-medium text-ink dark:text-gray-200 mb-2">{label}</label>}
       <div className="flex flex-wrap items-center gap-2">
         {values.length === 0 && !editing && <span className="text-sm text-ink-muted">{emptyText ?? '—'}</span>}
         {values.map((s) => (

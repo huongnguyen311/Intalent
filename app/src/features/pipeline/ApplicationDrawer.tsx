@@ -139,7 +139,7 @@ function DrawerBody({ app, job, candidate, onMove, focus, tab }: BodyProps) {
   ];
 
   return (
-    <div className="text-sm text-ink dark:text-[#e6dddb]">
+    <div className="text-sm text-ink dark:text-gray-200">
       {tab === 'overview' && (<>
       {/* Summary: where the application stands, and the actions on it. Name and job are in the drawer title.
           Interview details leave out stage, time in stage and Move to: that is pipeline work, not the panel's. */}

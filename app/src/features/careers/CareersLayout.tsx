@@ -35,7 +35,7 @@ export function CareersLayout() {
   }, [brand, fixture]);
   return (
     <div data-testid="careers-root" {...scope} className="min-h-screen flex flex-col bg-stone-50 text-ink">
-      <header className="bg-[#0c0a09]/[0.96] backdrop-blur-xl backdrop-saturate-150 border-b border-white/[0.08] sticky top-0 z-30 text-white">
+      <header className="bg-[#111111]/[0.96] backdrop-blur-xl backdrop-saturate-150 border-b border-white/[0.08] sticky top-0 z-30 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <Link to="/careers" className="flex items-center gap-2.5 min-w-0">
             <CareersLogo careers={careers} logoText={logoText} fixture={fixture} />
@@ -75,7 +75,7 @@ export function CareersLayout() {
       <main className={isHome ? 'flex-1 w-full' : `flex-1 w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 ${isMe ? 'max-w-7xl' : 'max-w-6xl'}`}>
         <Outlet />
       </main>
-      <footer className="bg-[#0c0a09] text-white/60 border-t border-white/[0.06]">
+      <footer className="bg-[#111111] text-white/60 border-t border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <CareersLogo careers={careers} logoText={logoText} fixture={fixture} size="h-7" />

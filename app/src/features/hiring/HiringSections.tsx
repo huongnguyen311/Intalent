@@ -344,7 +344,7 @@ function InterviewItem({ app, iv, locked, onScore, onEmail, onAction, focus = fa
             </p>
           )}
         </div>
-        {actions && scoreButton && <div className="px-4 py-3 border-t border-hairline dark:border-dark-raised bg-[#fcfbfb] dark:bg-white/[0.02]">{scoreButton}</div>}
+        {actions && scoreButton && <div className="px-4 py-3 border-t border-hairline dark:border-dark-raised bg-gray-50 dark:bg-white/[0.02]">{scoreButton}</div>}
         {actions && canResult && (
           <div className="px-4 py-3 border-t border-hairline dark:border-dark-raised flex items-center gap-2 flex-wrap">
             <span className="text-xs font-semibold text-ink-muted mr-auto">{t('round.result.title')}</span>

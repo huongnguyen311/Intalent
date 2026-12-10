@@ -1,3 +1,4 @@
+import { isFixtureMode } from '../../data/fixtureMockup';
 import { useState } from 'react';
 import type { DashboardMetrics } from '../../domain/metrics';
 import { useLang, useT } from '../../i18n/i18n';
@@ -6,10 +7,12 @@ import { Donut } from './charts';
 
 /*
  * Categorical palette: brand orange for the biggest source, then hues far apart on the wheel
- * (blue, teal, amber, violet) so neighbouring slices never look alike. All mid-tone, so they hold
+ * (blue, teal, amber, graphite) so neighbouring slices never look alike. All mid-tone, so they hold
  * on white and on the dark surface; the legend names every slice, so colour is never the only cue.
  */
-const SHADES = ['#ef5125', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6'];
+const SHADES = isFixtureMode()
+  ? ['#ef5125', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6']
+  : ['#ef5023', '#4776a8', '#2e9c8a', '#b7791f', '#525252'];
 
 /**
  * Top sources as a donut: share of the period's CVs by source, the total in the middle.

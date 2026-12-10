@@ -81,7 +81,7 @@ const GROUPS: Group[] = [
 const BASE = 'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors';
 /** App mode: a denser row so the menu takes less room. */
 const BASE_COMPACT = 'flex items-center gap-2.5 px-2.5 py-1.5 rounded-md transition-colors';
-const IDLE = 'text-[#e6dddb] hover:bg-white/5 hover:text-white';
+const IDLE = 'text-on-dark hover:bg-white/5 hover:text-white';
 /** App menu: lighter idle items (regular weight, softer white) so the dark sidebar reads calm; the fixture keeps IDLE. */
 const IDLE_NEW = 'text-white/70 hover:bg-white/5 hover:text-white';
 const ACTIVE = 'bg-primary text-white';

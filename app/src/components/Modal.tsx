@@ -26,7 +26,7 @@ export function Modal({ open, title, onClose, children, footer, wide, xl, focusF
             <span className="material-symbols-outlined">close</span>
           </button>
         </div>
-        <div className={`px-6 py-4 text-sm text-ink dark:text-[#e6dddb]${xl ? ' max-h-[80vh] overflow-y-auto custom-scrollbar' : wide ? ' max-h-[70vh] overflow-y-auto custom-scrollbar' : ''}`}>{children}</div>
+        <div className={`px-6 py-4 text-sm text-ink dark:text-gray-200${xl ? ' max-h-[80vh] overflow-y-auto custom-scrollbar' : wide ? ' max-h-[70vh] overflow-y-auto custom-scrollbar' : ''}`}>{children}</div>
         {footer && <div className="px-6 py-4 border-t border-line dark:border-dark-raised flex justify-end gap-3">{footer}</div>}
       </div>
     </div>

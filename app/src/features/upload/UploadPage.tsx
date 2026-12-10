@@ -15,7 +15,7 @@ import { OverflowNotice, UploadWorkspace } from './UploadWorkspace';
 
 // The app uses the brand primary for the main action; the mockup's button is near-black.
 const BTN_PRIMARY = 'bg-primary hover:bg-primary-hover text-white';
-const BTN_DARK = 'bg-ink dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-100 text-white dark:text-ink';
+const BTN_DARK = 'bg-ink dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-100 text-white dark:text-gray-900';
 
 export function UploadPage() {
   const t = useT();

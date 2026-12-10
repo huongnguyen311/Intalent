@@ -55,7 +55,7 @@ const PIN_CHECK_HEAD = 'sticky left-0 z-[1] w-12 min-w-[48px] bg-background-ligh
 const PIN_CHECK_CELL = 'sticky left-0 z-[1] w-12 min-w-[48px] bg-white dark:bg-dark-surface group-hover:bg-gray-50 dark:group-hover:bg-dark-raised';
 const PIN_NAME_HEAD = 'sticky left-12 z-[1] bg-background-light dark:bg-dark-surface shadow-[8px_0_8px_-8px_rgba(0,0,0,0.12)]';
 const PIN_NAME_CELL = 'sticky left-12 z-[1] bg-white dark:bg-dark-surface group-hover:bg-gray-50 dark:group-hover:bg-dark-raised shadow-[8px_0_8px_-8px_rgba(0,0,0,0.12)]';
-const CHIP = 'px-2 py-0.5 text-xs font-medium bg-gray-100 dark:bg-dark-raised text-ink dark:text-[#e6dddb] rounded border border-line dark:border-dark-line';
+const CHIP = 'px-2 py-0.5 text-xs font-medium bg-gray-100 dark:bg-dark-raised text-ink dark:text-gray-200 rounded border border-line dark:border-dark-line';
 const TAG = 'px-1.5 py-px text-2xs font-semibold rounded bg-primary/10 text-primary';
 const BADGE = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs';
 const CHECKBOX = 'rounded border-gray-300 text-primary focus:ring-primary dark:bg-dark-surface dark:border-dark-line disabled:opacity-40';
@@ -898,13 +898,13 @@ export function CandidatePoolPage() {
                         </td>
                         {showNew && (
                           <td className={td}>
-                            <span data-testid={`pool-added-${c.id}`} className="text-sm text-ink dark:text-[#e6dddb]">{dayLabel(c.createdAt)}</span>
+                            <span data-testid={`pool-added-${c.id}`} className="text-sm text-ink dark:text-gray-200">{dayLabel(c.createdAt)}</span>
                           </td>
                         )}
                         {showNew && (
                           <td className={td}>
                             <span
-                              className={`text-sm ${fresh === 'stale' ? 'text-red-600 dark:text-red-400 font-semibold' : fresh === 'aging' ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-[#e6dddb]'}`}
+                              className={`text-sm ${fresh === 'stale' ? 'text-red-600 dark:text-red-400 font-semibold' : fresh === 'aging' ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-gray-200'}`}
                               title={fresh === 'fresh' ? undefined : t(`candidates.updated.${fresh}` as TKey)}
                             >
                               {/* Same day as "Added" and still fresh: a dash, not the same date twice in a row. */}
@@ -954,7 +954,7 @@ export function CandidatePoolPage() {
                         </td>
                         {!showNew && (
                           <td className={td}>
-                            <span data-testid={`candidate-cvowner-${c.id}`} className="text-sm text-ink dark:text-[#e6dddb] whitespace-nowrap">{userName(users, c.cvOwner)}</span>
+                            <span data-testid={`candidate-cvowner-${c.id}`} className="text-sm text-ink dark:text-gray-200 whitespace-nowrap">{userName(users, c.cvOwner)}</span>
                           </td>
                         )}
                         <td className={`${tdAction}text-center ${showNew ? STICKY_CELL : ''}`} onClick={(e) => e.stopPropagation()}>

@@ -17,7 +17,7 @@ import { useT } from '../../i18n/i18n';
 import { useStore } from '../../store/store';
 
 const INPUT =
-  'w-full px-4 py-2.5 bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-xl text-sm text-ink dark:text-white placeholder-[#b5a7a3] focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none';
+  'w-full px-4 py-2.5 bg-white dark:bg-dark-surface border border-line dark:border-dark-line rounded-xl text-sm text-ink dark:text-white placeholder-placeholder focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none';
 // Compact footer buttons, the same size as the JD detail action bar.
 const BTN_BAR = 'h-8 px-3.5 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors';
 const BTN_GHOST = `${BTN_BAR} border border-line dark:border-dark-line text-ink dark:text-white hover:bg-gray-50 dark:hover:bg-dark-raised`;
@@ -374,7 +374,7 @@ function Editor({ jd }: { jd?: Jd }) {
                   <div key={n} className="contents">
                     <dt className="text-ink-muted">{n}. {title}</dt>
                     <dd className="text-ink dark:text-gray-200">
-                      {found ? <><span aria-hidden="true" className="text-green-600">✓ </span>{found}</> : <span className="text-[#b5a7a3]">{t('jds.ai.nothing')}</span>}
+                      {found ? <><span aria-hidden="true" className="text-green-600">✓ </span>{found}</> : <span className="text-placeholder">{t('jds.ai.nothing')}</span>}
                       {gaps[n - 1].length > 0 && <span className="ml-2 text-amber-700 dark:text-amber-300 font-semibold">{t('jds.ai.missing', { fields: gaps[n - 1].join(', ') })}</span>}
                     </dd>
                   </div>
@@ -427,7 +427,7 @@ function Editor({ jd }: { jd?: Jd }) {
                       onChange={(e) => setSource(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canRun) fillWithAi(); }}
                       placeholder={t('jds.page.std.pastePlaceholder')}
-                      className="w-full block resize-y bg-transparent border-0 rounded-t-xl px-4 pt-3 pb-1 text-sm text-ink dark:text-white placeholder-[#b5a7a3] focus:ring-0 focus:outline-none" />
+                      className="w-full block resize-y bg-transparent border-0 rounded-t-xl px-4 pt-3 pb-1 text-sm text-ink dark:text-white placeholder-placeholder focus:ring-0 focus:outline-none" />
                     <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                       <label className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-ink-muted hover:text-ink hover:bg-gray-100 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer">
                         <span aria-hidden="true" className="material-symbols-outlined text-[16px]">attach_file</span>{t('jds.ai.attach')}

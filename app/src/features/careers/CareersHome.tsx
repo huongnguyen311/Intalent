@@ -63,7 +63,7 @@ export function CareersHome() {
     <div>
       {/* Hero: the real office photo carries it; the pitch sits on warm paper, and the open teams and offices are
           shortcuts into the list (instead of a generic stat row). */}
-      <section className="bg-[#fbf8f5] border-b border-stone-200/70">
+      <section className="bg-background-light border-b border-stone-200/70">
         <div className={`${WRAP} grid lg:grid-cols-[1fr_1.1fr] gap-10 lg:gap-14 items-center py-12 sm:py-16 lg:py-20`}>
           <div>
             <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight leading-[1.08] text-balance text-stone-900">

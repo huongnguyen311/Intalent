@@ -126,7 +126,7 @@ export function UserMenu({ rail = false }: { rail?: boolean }) {
         </div>
       )}
       <button onClick={() => setOpen((o) => !o)} aria-label={name} className={`flex items-center ${showNew ? 'gap-2.5 p-1.5' : 'gap-3 p-2'} w-full rounded-lg transition-colors text-left group hover:bg-white/5 ${rail ? 'justify-center' : ''}`}>
-        <div className={`${showNew ? 'size-8' : 'size-9'} shrink-0 rounded-full bg-cover bg-center border border-[#3a3433] bg-gradient-to-br from-primary to-orange-400 group-hover:border-primary transition-colors flex items-center justify-center`}>
+        <div className={`${showNew ? 'size-8' : 'size-9'} shrink-0 rounded-full bg-cover bg-center border border-white/15 bg-gradient-to-br from-primary to-orange-400 group-hover:border-primary transition-colors flex items-center justify-center`}>
           <span className="text-white text-sm font-bold">{initials}</span>
         </div>
         {!rail && (

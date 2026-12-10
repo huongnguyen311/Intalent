@@ -80,7 +80,7 @@ function CareersPreview({ value, logoText, lang }: { value: CareersBranding; log
     <div className="flex flex-col gap-2">
       <span className={LABEL}>{t('company.careers.preview')}</span>
       <div data-testid="careers-preview" {...brandScope(color)} className="rounded-xl overflow-hidden ring-1 ring-line dark:ring-dark-line bg-[#fbf8f5] text-ink">
-        <div className="bg-[#0c0a09] text-white h-11 px-3 flex items-center gap-2">
+        <div className="bg-[#111111] text-white h-11 px-3 flex items-center gap-2">
           <CareersLogo careers={value} logoText={logoText} size="h-6" />
           <span className="text-sm font-bold truncate">{tl('careers.brandOf', { company: value.displayName.trim() || '…' })}</span>
           <span className="ml-auto text-[10px] font-bold uppercase rounded-full ring-1 ring-white/20 px-2 py-0.5">{lang}</span>

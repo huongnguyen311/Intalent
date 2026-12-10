@@ -45,7 +45,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           </div>
           {children}
         </div>
-        <div className="hidden lg:block lg:w-1/2 bg-[#fbf8f5] relative min-h-[560px]">
+        <div className="hidden lg:block lg:w-1/2 bg-background-light relative min-h-[560px]">
           <img src="/assets/images/careers-hero.jpg" alt="The InApps team working together in the office" className="absolute inset-0 h-full w-full object-cover" />
         </div>
       </div>

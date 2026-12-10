@@ -4,7 +4,7 @@ import { roundLabel } from '../../domain/rounds';
 import type { Application, Interview, Job } from '../../domain/types';
 import { useLang, useT } from '../../i18n/i18n';
 
-export type CalRow = { iv: Interview; app: Application; job?: Job; name: string; tone: 'green' | 'amber' | 'violet' };
+export type CalRow = { iv: Interview; app: Application; job?: Job; name: string; tone: 'green' | 'amber' | 'blue' };
 export type CalMode = 'week' | 'month';
 export type InterviewView = CalMode | 'list';
 
@@ -32,11 +32,11 @@ export function ViewSwitch({ view, onChange }: { view: InterviewView; onChange: 
 
 const MODE_ICON = { online: 'videocam', onsite: 'apartment', phone: 'call' } as const;
 const TONE = {
-  green: 'border-l-emerald-500 bg-emerald-50/70 dark:bg-emerald-900/20',
-  amber: 'border-l-amber-500 bg-amber-50/70 dark:bg-amber-900/20',
-  violet: 'border-l-violet-500 bg-violet-50/70 dark:bg-violet-900/20',
+  green: 'border-l-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/15',
+  amber: 'border-l-amber-500 bg-amber-50/70 dark:bg-amber-500/15',
+  blue: 'border-l-blue-500 bg-blue-50/70 dark:bg-blue-500/15',
 } as const;
-const DOT = { green: 'bg-emerald-500', amber: 'bg-amber-500', violet: 'bg-violet-500' } as const;
+const DOT = { green: 'bg-emerald-500', amber: 'bg-amber-500', blue: 'bg-blue-500' } as const;
 
 const dayKey = (d: Date) => localStamp(d).slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -213,10 +213,10 @@ export function InterviewCalendar({
       </div>
 
       <div className="px-4 py-2.5 flex flex-wrap gap-4 border-t border-hairline dark:border-dark-raised text-2xs text-ink-muted">
-        {(['violet', 'amber', 'green'] as const).map((tone) => (
+        {(['blue', 'amber', 'green'] as const).map((tone) => (
           <span key={tone} className="inline-flex items-center gap-1.5">
             <span className={`size-2 rounded-full ${DOT[tone]}`} />
-            {t(tone === 'violet' ? 'interview.status.scheduled' : tone === 'amber' ? 'myInterviews.needsScore' : 'myInterviews.scored')}
+            {t(tone === 'blue' ? 'myInterviews.status.upcoming' : tone === 'amber' ? 'myInterviews.needsScore' : 'myInterviews.scored')}
           </span>
         ))}
       </div>

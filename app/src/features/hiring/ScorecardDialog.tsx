@@ -310,7 +310,7 @@ export function ScorecardDialog({ open, appId, interview, onClose }: Props) {
             aside: items.length > 0 ? t('scorecard.progress', { n: scored(items), total: items.length }) : undefined,
             children: (
               <>
-                <ul className="divide-y divide-[#f8f6f6] dark:divide-white/5">{items.map(row)}</ul>
+                <ul className="divide-y divide-gray-100 dark:divide-white/5">{items.map(row)}</ul>
                 <div className="pb-2">{addRow(g)}</div>
               </>
             ),
